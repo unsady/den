@@ -88,7 +88,7 @@ func (f *fakeChat) Open(context.Context, string) error { return nil }
 func (f *fakeChat) Archive(context.Context, string, bool) error { return nil }
 
 func (f *fakeChat) Jobs(context.Context) ([]chat.Job, error) {
-	return []chat.Job{{Name: "news", Title: "News", Schedule: "Every day at 09:00", Failed: true, Error: "timed out"}}, nil
+	return []chat.Job{{Name: "news", Title: "News", Model: "Opus", Failed: true, Error: "timed out"}}, nil
 }
 
 func (f *fakeChat) Sessions(_ context.Context, shelf store.Shelf, _ string, _ *store.Mark, _ int) ([]store.Session, error) {

@@ -273,14 +273,15 @@ func TestToTelegram(t *testing.T) {
 }
 
 // TestJobs checks that the app's jobs page lists a failed job first, with
-// why it failed, and a recurring job's schedule in words.
+// why it failed, and the model each job runs on.
 func TestJobs(t *testing.T) {
 	c := newChat(t)
+	c.setSecond(&runner.Choice{Provider: "p2", Model: "strong"})
 	ctx := context.Background()
 	now := time.Now().Truncate(time.Second)
 	for _, j := range []store.Job{
 		{Name: "plan", Title: "Plan", Schedule: "0 9 * * *", Prompt: "p", NextRun: now.Add(time.Hour), Created: now},
-		{Name: "news", Title: "News", Schedule: "0 10 * * *", Prompt: "p", NextRun: now.Add(2 * time.Hour), Created: now},
+		{Name: "news", Title: "News", Schedule: "0 10 * * *", Prompt: "p", Slot: "second", NextRun: now.Add(2 * time.Hour), Created: now},
 		{Name: "call", Title: "Call", Schedule: "2026-12-01 10:00", Prompt: "p", Once: true, NextRun: now.Add(3 * time.Hour), Created: now},
 	} {
 		if err := c.store.AddJob(ctx, j); err != nil {
@@ -300,9 +301,9 @@ func TestJobs(t *testing.T) {
 	}
 	var got []string
 	for _, j := range list {
-		got = append(got, fmt.Sprintf("%s|%s|%v|%s", j.Name, j.Schedule, j.Failed, j.Error))
+		got = append(got, fmt.Sprintf("%s|%s|%v|%s", j.Name, j.Model, j.Failed, j.Error))
 	}
-	want := []string{"news|Every day at 10:00|true|exit status 1\nno provider", "plan|Every day at 09:00|false|", "call||false|"}
+	want := []string{"news|strong|true|exit status 1\nno provider", "plan|auto|false|", "call|auto|false|"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("jobs = %q, want %q", got, want)
 	}
