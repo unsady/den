@@ -16,7 +16,6 @@ import (
 	"github.com/unsady/den/internal/events"
 	"github.com/unsady/den/internal/notify"
 	"github.com/unsady/den/internal/runner"
-	"github.com/unsady/den/internal/schedule"
 	"github.com/unsady/den/internal/store"
 )
 
@@ -346,10 +345,9 @@ func (c *Chat) catalogName(provider, model string) string {
 type Job struct {
 	Name  string `json:"name"`
 	Title string `json:"title"`
-	// Schedule says when the job runs in words; empty for a one-time job.
-	Schedule string     `json:"schedule,omitempty"`
-	Next     time.Time  `json:"next"`
-	Last     *time.Time `json:"last,omitempty"`
+	// Model names the model the job runs on.
+	Model string    `json:"model"`
+	Next  time.Time `json:"next"`
 	// Failed marks a job whose last run failed, and Error says why.
 	Failed bool   `json:"failed,omitempty"`
 	Error  string `json:"error,omitempty"`
@@ -363,12 +361,18 @@ func (c *Chat) Jobs(ctx context.Context) ([]Job, error) {
 		return nil, err
 	}
 
+	// A slot's model is read once: fx's own choice asks fx for its name.
+	models := map[string]string{}
 	out := make([]Job, 0, len(list))
 	for _, j := range list {
-		job := Job{Name: j.Name, Title: j.Title, Next: j.NextRun, Last: j.LastRun, Failed: j.LastStatus == "failed"}
-		if !j.Once {
-			job.Schedule = schedule.Describe(j.Schedule)
+		model, ok := models[j.Slot]
+		if !ok {
+			choice := c.Choice(ctx, j.Slot)
+			model = c.describe(choice.Provider, choice.Model, "").Name
+			models[j.Slot] = model
 		}
+
+		job := Job{Name: j.Name, Title: j.Title, Model: model, Next: j.NextRun, Failed: j.LastStatus == "failed"}
 		if job.Failed {
 			runs, err := c.store.Runs(ctx, j.Name, 1)
 			if err != nil {
