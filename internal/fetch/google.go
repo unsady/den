@@ -215,9 +215,9 @@ func reviewGmail(parts []string) string {
 	last := rest[len(rest)-1]
 	switch {
 	case last == "send" && rest[0] == "messages":
-		return "Sends an email."
+		return sendsEmail
 	case last == "send" && rest[0] == "drafts":
-		return "Sends a draft."
+		return sendsDraft
 	// messages/<id>/modify, threads/<id>/trash, messages/batchModify
 	case (rest[0] == "messages" || rest[0] == "threads") && len(rest) == 3 && slices.Contains([]string{"modify", "trash", "untrash"}, last):
 		return ""
@@ -248,7 +248,7 @@ func reviewCalendar(ctx context.Context, f *Fetcher, s service, u *url.URL, part
 
 	q := u.Query()
 	if update := q.Get("sendUpdates"); update != "" && update != "none" || q.Get("sendNotifications") == "true" {
-		return "Sends other people an invitation or an update."
+		return sendsInvitation
 	}
 
 	var attendees []json.RawMessage
@@ -260,7 +260,7 @@ func reviewCalendar(ctx context.Context, f *Fetcher, s service, u *url.URL, part
 		return "Changes an event that has other people on it."
 	}
 	if status == "cancelled" {
-		return "Cancels a calendar event."
+		return cancelsEvent
 	}
 
 	// A change to an event someone else is on reaches them too.

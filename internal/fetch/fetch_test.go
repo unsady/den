@@ -138,6 +138,10 @@ func TestFetch(t *testing.T) {
 	if len(asked) != 16 || !strings.HasPrefix(asked[0], "↗︎ GitHub: POST /repos/other/x/issues/1/comments\nWrites outside your own repositories.\n\n{\n  \"body\": \"hi\"\n}") {
 		t.Fatalf("asked %q", asked)
 	}
+	// A reason that says all the request does leaves its path out.
+	if !strings.HasPrefix(asked[5], "↗︎ GitHub: Creates a public repository.\n\n{") {
+		t.Fatalf("public repository asked %q", asked[5])
+	}
 
 	allow = false
 	if resp, err := do("POST", "/repos/other/x/issues", `{"title":"no"}`); err != nil || !resp.Waiting {

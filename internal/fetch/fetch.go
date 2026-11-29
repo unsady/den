@@ -98,6 +98,18 @@ type service struct {
 	always bool
 }
 
+// Reasons that say all a request does: with one of them, its method and
+// path tell the user nothing more, so the question leaves them out.
+const (
+	sendsEmail              = "Sends an email."
+	sendsDraft              = "Sends a draft."
+	sendsInvitation         = "Sends other people an invitation or an update."
+	cancelsEvent            = "Cancels a calendar event."
+	createsPublicRepository = "Creates a public repository."
+)
+
+var described = map[string]bool{sendsEmail: true, sendsDraft: true, sendsInvitation: true, cancelsEvent: true, createsPublicRepository: true}
+
 // services are the secrets den can send, by name.
 var services = map[string]service{
 	"github": github,
@@ -191,8 +203,18 @@ func (f *Fetcher) Do(ctx context.Context, req Request) (Response, error) {
 
 	what := fmt.Sprintf("%s: %s %s", s.label, method, u.Path)
 	if why := s.review(ctx, f, s, method, u, req.Body); why != "" {
-		target := fmt.Sprintf("%s: %s %s", s.label, method, u.RequestURI())
-		text := "↗︎ " + target + "\n" + why
+		source := s.label
+		if s.source != nil {
+			source = s.source(u)
+		}
+		// The request's method and path are for one den cannot describe,
+		// such as a service the user added: there they are all it knows.
+		target := ""
+		text := "↗︎ " + source + ": " + why
+		if !described[why] {
+			target = fmt.Sprintf("%s: %s %s", s.label, method, u.RequestURI())
+			text = "↗︎ " + target + "\n" + why
+		}
 		display := show
 		if s.show != nil {
 			display = s.show
@@ -212,10 +234,7 @@ func (f *Fetcher) Do(ctx context.Context, req Request) (Response, error) {
 		}
 		// The app shows why as its title and the target under it, so its
 		// text is only the body.
-		q := approve.Question{Text: text, What: what, Source: s.label, Summary: strings.TrimSuffix(why, "."), Target: target, Body: body, Session: req.Session}
-		if s.source != nil {
-			q.Source = s.source(u)
-		}
+		q := approve.Question{Text: text, What: what, Source: source, Summary: strings.TrimSuffix(why, "."), Target: target, Body: body, Session: req.Session}
 		// The user allows the whole body, so one too long for the question
 		// comes with it as a file.
 		if seen == "" && s.show == nil && cut(req.Body) {
