@@ -461,8 +461,10 @@ func (d *daemon) start(j jobs.Job) bool {
 		note := chat.MemoryNote(memory.Changed(d.cfg, stamp), d.chat.Remembered(run.SessionID, run.Started))
 		run.Delivered = d.deliver(j, run, quiet, note)
 		// A run that has nothing for the user leaves nothing to go on
-		// with, so its session goes. One den failed to send keeps it.
-		if silent(j, run, quiet) && run.SessionID != "" {
+		// with, so its session goes. One den failed to send keeps it, and
+		// so does one with an action that waits for the user, since den
+		// tells its agent what came of it there.
+		if silent(j, run, quiet) && run.SessionID != "" && !d.reports.waits(run.SessionID) {
 			if _, err := d.deleteSession(d.ctx, run.SessionID); err != nil {
 				log.Printf("job %s: delete session: %v", j.Name, err)
 			}

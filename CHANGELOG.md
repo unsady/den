@@ -19,6 +19,7 @@ release notes.
 
 ### Fixed
 
+- A job that asks you to allow an action and has nothing else to say keeps its session, so the agent hears what came of the action and can finish. den used to delete the session, and the result went nowhere.
 - The apps' approval card says what an action does, such as "Gmail · Sends an email", with the request's method and path under it only where den cannot say what it does, as for an API the user added, and shows the whole letter or body, scrolling, instead of repeating the request and cutting the text off; with several questions waiting, it shows one at a time.
 - The nightly Reflect no longer finds its own session among the ones to review.
 - git in the container no longer refuses the agent's own repositories with "dubious ownership".
