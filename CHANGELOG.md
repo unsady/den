@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Changed
+
+- The agent's "Memory updated" lines say what it now remembers, not what it did, and it no longer notes jobs it removed in its memory.
+
 ## v0.17.0
 
 ### Added
