@@ -218,7 +218,8 @@ func (p *Proxy) question(repo string, commands []command) *approve.Question {
 		return nil
 	}
 
-	q := approve.Question{Text: "⇡ Push to " + repo + "\n\n" + strings.Join(asked, "\n"), What: pushName(repo, commands), Source: "GitHub"}
+	body := strings.Join(asked, "\n")
+	q := approve.Question{Text: "⇡ Push to " + repo + "\n\n" + body, What: pushName(repo, commands), Source: "GitHub", Summary: "Push to " + repo, Body: body}
 	if lasting {
 		slices.Sort(names)
 		q.Rule = "push " + repo + " " + strings.Join(names, ",")

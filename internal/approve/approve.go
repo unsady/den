@@ -46,6 +46,15 @@ type Question struct {
 	// Source names where the action goes in a word, such as "Gmail" or
 	// "GitHub", for the app's chip.
 	Source string
+	// Summary says what the action does in a few words, such as "Sends an
+	// email", for the app's title; empty uses What.
+	Summary string
+	// Target names where a request goes, such as "Google: POST
+	// /gmail/v1/users/me/messages/send", for a line under the app's title.
+	Target string
+	// Body is what the app shows under the title when Summary is set: the
+	// part of Text that Summary and Target do not already say.
+	Body string
 	// Rule names the kind of action, so the user can allow it for good.
 	// Empty offers no such choice, for actions that differ each time, such
 	// as mail to several people.
@@ -241,8 +250,14 @@ func (a *Asker) send(ctx context.Context, q Question) (*sent, error) {
 		buttons = append(buttons, notify.Button{Text: "1 hour", Data: "hr:" + id})
 		options = append(options, "hour")
 	}
+	// Text opens with what Summary says, which the app shows as the title.
+	body := q.Text
+	if q.Summary != "" {
+		body = q.Body
+	}
 	p := &question{Question: q, answer: make(chan string, 1),
-		event: events.Event{Type: events.Ask, ID: id, Session: q.Session, What: q.What, Source: q.Source, Text: q.Text, Options: options}}
+		event: events.Event{Type: events.Ask, ID: id, Session: q.Session, What: q.What, Source: q.Source,
+			Summary: q.Summary, Target: q.Target, Text: body, Options: options}}
 	a.mu.Lock()
 	a.pending[id] = p
 	a.mu.Unlock()

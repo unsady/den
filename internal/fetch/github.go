@@ -70,7 +70,7 @@ func reviewGitHub(ctx context.Context, f *Fetcher, s service, method string, u *
 		if field(body, "private", &private) && private {
 			return ""
 		}
-		return "Creates a public repository."
+		return createsPublicRepository
 	}
 	login := f.login(ctx, s)
 	if len(parts) < 3 || parts[0] != "repos" || login == "" || !strings.EqualFold(parts[1], login) {

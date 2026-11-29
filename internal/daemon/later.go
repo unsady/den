@@ -60,12 +60,15 @@ func (d *daemon) serveMap(w http.ResponseWriter, r *http.Request) {
 	}
 	// What the run does comes first, then what it runs on; the file is the
 	// agent's business.
-	text := fmt.Sprintf("🗂 Run a model on %d items", req.Items)
-	if task := firstSentence(req.Instructions); task != "" {
-		text += "\n" + task
+	summary := fmt.Sprintf("Run a model on %d items", req.Items)
+	task := firstSentence(req.Instructions)
+	setup := fmt.Sprintf("⚙︎ %s · %s\nProvider: %s\nThreads: %d", req.Model, effort, req.Provider, req.Workers)
+	text, body := "🗂 "+summary+"\n\n"+setup, setup
+	if task != "" {
+		text = "🗂 " + summary + "\n" + task + "\n\n" + setup
+		body = task + "\n\n" + setup
 	}
-	text += fmt.Sprintf("\n\n⚙︎ %s · %s\nProvider: %s\nThreads: %d", req.Model, effort, req.Provider, req.Workers)
-	q := approve.Question{Text: text, What: what, Source: "den map", Rule: "map " + model, Label: "den map with " + model, Session: req.Session}
+	q := approve.Question{Text: text, What: what, Source: "den map", Summary: summary, Body: body, Rule: "map " + model, Label: "den map with " + model, Session: req.Session}
 	waiting, err := d.later(q, func(err error) { d.mapLater(req, what, err) })
 	switch {
 	case err != nil:

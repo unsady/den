@@ -115,6 +115,11 @@ type Event struct {
 	Options []string `json:"options,omitempty"`
 	// Source names where a question's action goes, such as "Gmail".
 	Source string `json:"source,omitempty"`
+	// Summary says what a question's action does, such as "Sends an
+	// email", and Target where its request goes; the question's Text then
+	// holds only the rest.
+	Summary string `json:"summary,omitempty"`
+	Target  string `json:"target,omitempty"`
 	// Archived is where an Archived event put its session.
 	Archived bool `json:"archived,omitempty"`
 	// Files are the files a reply or a File event carries.

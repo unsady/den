@@ -145,17 +145,16 @@ func (s *Server) deliver(ctx context.Context, to []string, msg []byte, login str
 		return "451 " + oneLine(err)
 	}
 
-	text := "✉︎ Email"
-	if shown := letter.Show(msg, to); shown != "" {
-		text += "\n\n" + shown
-	} else {
-		text += " to " + strings.Join(to, ", ")
+	shown := letter.Show(msg, to)
+	if shown == "" {
+		shown = "To: " + strings.Join(to, ", ")
 	}
+	text := "✉︎ Email\n\n" + shown
 	// Each mail is new, so it is asked about every time, unless it goes to
 	// one person the user allowed. The client does not wait for the answer:
 	// den sends the message once the user allows it, and tells the agent.
 	what := "Mail to " + strings.Join(to, ", ")
-	q := approve.Question{Text: text, What: what, Source: "Mail", Session: login}
+	q := approve.Question{Text: text, What: what, Source: "Mail", Summary: "Sends an email", Body: shown, Session: login}
 	if len(to) == 1 {
 		q.MailTo(to[0])
 	}
