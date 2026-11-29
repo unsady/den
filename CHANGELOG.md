@@ -6,6 +6,8 @@ release notes.
 
 ## Unreleased
 
+## v0.17.0
+
 ### Added
 
 - Telegram shows a long reply as it is written, as a draft that the reply takes the place of, like the app does.
