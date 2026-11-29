@@ -19,10 +19,10 @@ import (
 // These checks ask a real model, through the den that runs on this
 // computer, and hold its replies to what the system prompt and den's rules
 // ask for: the answer alone, short, in plain text, in the user's language,
-// and den quiet when a job has nothing to send. Run them before a release
+// and SILENT when a job has nothing to send. Run them before a release
 // that changes a prompt:
 //
-//	go test -tags eval -run 'TestReplies|TestQuietJob' -v ./internal/runner
+//	go test -tags eval -run 'TestReplies|TestSilentJob' -v ./internal/runner
 //
 // DEN names another den command, and DEN_EVAL_MODEL a model other than
 // fx's own, as provider/model. A reply depends on the model, so read a
@@ -80,11 +80,11 @@ func TestReplies(t *testing.T) {
 	}
 }
 
-// TestQuietJob runs a job with nothing to send as a real job of the running
-// den, since only there the agent's den quiet reaches den, and checks that
-// den sent nothing. If the model gets it wrong, the user gets the reply.
-func TestQuietJob(t *testing.T) {
-	const name = "den-eval-quiet"
+// TestSilentJob runs a job with nothing to send as a real job of the running
+// den, and checks that den sent nothing. If the model gets it wrong, the
+// user gets the reply.
+func TestSilentJob(t *testing.T) {
+	const name = "den-eval-silent"
 	run := func(args ...string) []byte {
 		out, err := exec.Command(den(), args...).CombinedOutput()
 		if err != nil {
@@ -111,7 +111,7 @@ func TestQuietJob(t *testing.T) {
 				t.Fatalf("the run failed: %s", r.Error)
 			}
 			if r.Delivered {
-				t.Error("den sent the reply: the agent did not run den quiet")
+				t.Error("den sent the reply: the agent did not reply SILENT")
 			}
 			return
 		}

@@ -96,10 +96,15 @@ func fakeACP(args []string) {
 		}
 		reply, stop := "", "end_turn"
 		switch {
-		case strings.HasPrefix(first, "slow"), strings.HasPrefix(first, "[den: quiet"):
+		case strings.HasPrefix(first, "slow"):
 			if !wait(time.Second) {
 				stop = "cancelled"
 			}
+		case strings.HasPrefix(first, "[den: quiet"), strings.HasPrefix(first, "nothing"):
+			reply = "SILENT"
+		case strings.HasPrefix(first, "status"):
+			// A reply with SILENT under its text.
+			reply = "Archived it.\nSILENT"
 		case strings.HasPrefix(first, "flaky"):
 			// The provider refuses the first prompt of each name, before
 			// any step.

@@ -1148,6 +1148,15 @@ func TestBackground(t *testing.T) {
 	telegram.expect(t, "⚙ Background task started. Its answer comes here; reply to it to go on there.")
 	telegram.expect(t, "⚙ Background task\n\nresume=none msg=slow: fail me lines=1")
 
+	// One that replies SILENT sends nothing after it started.
+	telegram.message(42, "/bg nothing to say")
+	telegram.expect(t, "⚙ Background task started. Its answer comes here; reply to it to go on there.")
+	select {
+	case text := <-telegram.sent:
+		t.Fatalf("sent %q", text)
+	case <-time.After(2 * time.Second):
+	}
+
 	telegram.message(42, "/bg")
 	telegram.expect(t, "Send /bg with a task, such as: /bg compare these two models")
 }
@@ -1201,8 +1210,6 @@ func TestSilentReport(t *testing.T) {
 	if !c.Tell(session, "[den: quiet run ended]", "") {
 		t.Fatal("the chat's turn did not take the report")
 	}
-	time.Sleep(300 * time.Millisecond)
-	c.Quiet(session)
 	select {
 	case text := <-telegram.sent:
 		t.Fatalf("sent %q", text)
@@ -1213,58 +1220,22 @@ func TestSilentReport(t *testing.T) {
 	telegram.expect(t, "resume=s1 msg=and you? lines=1")
 }
 
-func TestQuieted(t *testing.T) {
-	c := &Chat{quiet: map[string]time.Time{}}
-	started := time.Now()
-
-	if c.Quieted("s1", started) {
-		t.Error("a turn without a mark was quiet")
-	}
-
-	c.Quiet("s1")
-	if !c.Quieted("s1", started) {
-		t.Error("a mark after the turn's start did not silence it")
-	}
-	if c.Quieted("s1", started) {
-		t.Error("the mark was not consumed")
-	}
-
-	// A mark left by an earlier turn does not silence the next one, and
-	// that turn consumes it.
-	c.Quiet("s1")
-	if c.Quieted("s1", time.Now().Add(time.Second)) {
-		t.Error("a mark from before the turn's start silenced it")
-	}
-	if c.Quieted("s1", started) {
-		t.Error("the stale mark was not consumed")
-	}
-
-	c.Quiet("s1")
-	if c.Quieted("s2", started) {
-		t.Error("a mark for another session silenced the turn")
-	}
-}
-
-func TestQuietTurn(t *testing.T) {
-	_, telegram, c := startChatWith(t, nil)
+func TestSilentTurn(t *testing.T) {
+	_, telegram, _ := startChatWith(t, nil)
 	telegram.message(42, "hello")
 	telegram.expect(t, "resume=none msg=hello lines=1")
-	session := c.cursor(store.Telegram)
 
-	// The agent runs den quiet while its turn goes on, so its reply stays
-	// in the session.
-	telegram.message(42, "slow one")
-	time.Sleep(300 * time.Millisecond)
-	c.Quiet(session)
+	// A reply of SILENT alone sends nothing.
+	telegram.message(42, "nothing to say")
 	select {
 	case text := <-telegram.sent:
 		t.Fatalf("sent %q", text)
 	case <-time.After(2 * time.Second):
 	}
 
-	// The next turn is not silenced by the mark.
-	telegram.message(42, "and you?")
-	telegram.expect(t, "resume=s1 msg=and you? lines=1")
+	// Text above SILENT goes without it: the user waits for it.
+	telegram.message(42, "status")
+	telegram.expect(t, "Archived it.")
 }
 
 func TestGrid(t *testing.T) {

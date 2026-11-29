@@ -15,19 +15,11 @@ import (
 	"github.com/unsady/den/internal/widget"
 )
 
-func quietCommand(cfg config.Config, args []string) error {
-	if len(args) > 0 {
-		return fmt.Errorf("quiet takes no arguments")
-	}
-	session := os.Getenv("DEN_SESSION")
-	if session == "" {
-		return fmt.Errorf("quiet needs DEN_SESSION, which den sets for the agent's commands")
-	}
-
-	if err := client.New(cfg).Do(http.MethodPost, "/quiet", daemon.QuietRequest{Session: session}, nil); err != nil {
-		return err
-	}
-	fmt.Println("quiet")
+// quietCommand is what is left of den quiet, which skills written before
+// SILENT came back may still run: it tells the agent the way that works.
+// TODO(2026-12-31): drop it once tidy has rewritten those skills.
+func quietCommand() error {
+	fmt.Println("den quiet is gone: to send nothing, reply with exactly SILENT.")
 	return nil
 }
 

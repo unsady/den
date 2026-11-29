@@ -25,8 +25,8 @@ type remembered struct {
 }
 
 // Remember keeps line as one of what the agent in session changed in its
-// memory, for the reply of its running turn. Like Quiet, it trusts the
-// session the agent names.
+// memory, for the reply of its running turn. It trusts the session the
+// agent names: the line only shows under that session's reply.
 func (c *Chat) Remember(session, line string) error {
 	line = strings.Join(strings.Fields(line), " ")
 	if line == "" {
