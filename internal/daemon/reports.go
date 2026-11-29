@@ -52,6 +52,14 @@ func (r *reports) keep(session, agent, user string) bool {
 	return true
 }
 
+// waits says whether session has questions open, so den will tell its agent
+// what came of them.
+func (r *reports) waits(session string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.open[session] > 0
+}
+
 // done closes one of session's questions and returns its held reports
 // once none is left open.
 func (r *reports) done(session string) []report {
