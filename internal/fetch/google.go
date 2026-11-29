@@ -151,6 +151,7 @@ func offerGoogle(ctx context.Context, f *Fetcher, s service, method string, u *u
 	q.Rule = "fetch google edit " + id
 	q.Label, q.Scope, q.ScopeLabel = label, q.Rule, label
 	q.Text += "\n\n" + label
+	q.Body = strings.TrimSpace(q.Body + "\n\n" + label)
 }
 
 // edited gives the file whose content a request changes and nothing else,

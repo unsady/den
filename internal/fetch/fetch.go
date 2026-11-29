@@ -191,7 +191,8 @@ func (f *Fetcher) Do(ctx context.Context, req Request) (Response, error) {
 
 	what := fmt.Sprintf("%s: %s %s", s.label, method, u.Path)
 	if why := s.review(ctx, f, s, method, u, req.Body); why != "" {
-		text := fmt.Sprintf("↗︎ %s: %s %s\n%s", s.label, method, u.RequestURI(), why)
+		target := fmt.Sprintf("%s: %s %s", s.label, method, u.RequestURI())
+		text := "↗︎ " + target + "\n" + why
 		display := show
 		if s.show != nil {
 			display = s.show
@@ -202,12 +203,16 @@ func (f *Fetcher) Do(ctx context.Context, req Request) (Response, error) {
 				return Response{}, fmt.Errorf("%w: %v", ErrRequest, err)
 			}
 		}
-		if seen != "" {
-			text += "\n\n" + seen
-		} else if body := display(req.Body); body != "" {
+		body := seen
+		if body == "" {
+			body = display(req.Body)
+		}
+		if body != "" {
 			text += "\n\n" + body
 		}
-		q := approve.Question{Text: text, What: what, Source: s.label, Session: req.Session}
+		// The app shows why as its title and the target under it, so its
+		// text is only the body.
+		q := approve.Question{Text: text, What: what, Source: s.label, Summary: strings.TrimSuffix(why, "."), Target: target, Body: body, Session: req.Session}
 		if s.source != nil {
 			q.Source = s.source(u)
 		}
@@ -235,7 +240,9 @@ func (f *Fetcher) Do(ctx context.Context, req Request) (Response, error) {
 		// how much.
 		if q.Scope == "" {
 			if q.Scope, q.ScopeLabel = hourScope(s, req.Secret, method, u); q.Scope != "" {
-				q.Text += "\n\n1 hour allows " + q.ScopeLabel + "."
+				note := "1 hour allows " + q.ScopeLabel + "."
+				q.Text += "\n\n" + note
+				q.Body = strings.TrimSpace(q.Body + "\n\n" + note)
 			}
 		}
 		// The request does not wait for the answer: den sends it once the

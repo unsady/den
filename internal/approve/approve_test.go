@@ -286,11 +286,11 @@ func TestAnswerCoversWaitingQuestions(t *testing.T) {
 		{ForHour,
 			Question{Text: "A?", What: "crm: POST /a", Scope: "crm"},
 			Question{Text: "B?", What: "crm: POST /b", Scope: "crm"},
-			Question{Text: "C?", What: "wiki: POST /c", Scope: "wiki"}},
+			Question{Text: "↗︎ wiki: POST /c\nC.\n\nPage", What: "wiki: POST /c", Summary: "C", Target: "wiki: POST /c", Body: "Page", Scope: "wiki"}},
 		{Always,
 			Question{Text: "A?", What: "crm: POST /a", Rule: "crm post"},
 			Question{Text: "B?", What: "crm: POST /a", Rule: "crm post"},
-			Question{Text: "C?", What: "crm: POST /c", Rule: "crm other"}},
+			Question{Text: "↗︎ crm: POST /c\nC.\n\nDeal", What: "crm: POST /c", Summary: "C", Target: "crm: POST /c", Body: "Deal", Rule: "crm other"}},
 	} {
 		first, firstDone := ask(c.a)
 		second, secondDone := ask(c.b)
@@ -315,6 +315,11 @@ func TestAnswerCoversWaitingQuestions(t *testing.T) {
 		}
 		if got := a.Pending(); len(got) != 1 || got[0].ID != third {
 			t.Fatalf("%s: pending %+v, want only the other kind", c.outcome, got)
+		}
+		// The app shows the summary and target apart, so the text is only
+		// the body.
+		if got := a.Pending()[0]; got.Summary != "C" || got.Target != c.other.Target || got.Text != c.other.Body {
+			t.Fatalf("%s: app sees %+v, want summary, target, and body apart", c.outcome, got)
 		}
 		a.Answer(third, Denied)
 		<-thirdDone
