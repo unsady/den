@@ -26,7 +26,6 @@ Usage:
   den job rm <id|name>
   den job run <id|name>
   den job log <id|name> [-n <count>] [--json]
-  den quiet                     Send nothing for this turn: end it with this command
   den remembered <line>         Tell the user in a line what you changed in memory
   den send [--caption <text>] [--source <url>] <file>
                                 Send the user a file; an image goes as a photo
@@ -75,7 +74,7 @@ Schedules:
   0 9 * * 1-5 | @daily         repeatedly, by cron expression
 
 A job runs fx in a fresh session in the space. Its final reply is sent to
-the user unless the run ends with den quiet or the job is --silent.
+the user unless the run has nothing to send or the job is --silent.
 `
 
 func main() {
@@ -110,7 +109,7 @@ func run(args []string) error {
 	case "job", "jobs":
 		return jobCommand(cfg, args[1:])
 	case "quiet":
-		return quietCommand(cfg, args[1:])
+		return quietCommand()
 	case "remembered":
 		return rememberedCommand(cfg, args[1:])
 	case "send":

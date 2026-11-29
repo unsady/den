@@ -471,7 +471,6 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 	stopDrafts()
 	close(done)
 	<-shown
-	quiet := c.Quieted(session, started)
 
 	c.mu.Lock()
 	files := c.attached[session]
@@ -523,10 +522,10 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 		}
 		return
 	}
-	// A turn may end without a word, such as one that answers a plain "ok"
-	// or that the agent marked quiet; files it sent go without a word.
+	// A turn may end without a word, such as one that answers a plain "ok";
+	// files it sent go without a word.
 	silent := false
-	if reply.Error == "" && quiet {
+	if !spoken(&reply) {
 		if len(files) == 0 {
 			log.Printf("chat: the turn had nothing to tell")
 			return
@@ -603,6 +602,24 @@ func (c *Chat) measure(session string, started time.Time, ok bool) string {
 // fxErrors say the errors fx names that the user can act on.
 var fxErrors = map[string]string{
 	"SubscriptionNativeImageUnavailable": "This model cannot see images. Pick another with /model and send the image again.",
+}
+
+// spoken drops the Silent that ends reply and says whether anything is left
+// for the user. Text above Silent goes: the user waits for a reply in the
+// chat and may have seen it stream, so silence would lose it.
+func spoken(reply *runner.Reply) bool {
+	if reply.Error != "" {
+		return true
+	}
+	text, silent := runner.Unsaid(reply.Output)
+	if !silent {
+		return true
+	}
+	if text != "" {
+		log.Printf("chat: a reply ended with %s under its text, which den sends", runner.Silent)
+	}
+	reply.Output = text
+	return text != ""
 }
 
 // answer is what the user sees of reply: its text, or why fx failed.

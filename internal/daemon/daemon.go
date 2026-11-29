@@ -454,8 +454,10 @@ func (d *daemon) start(j jobs.Job) bool {
 			}
 		}
 
-		// The mark is consumed once, for the delivery and the session below.
-		quiet := d.chat.Quieted(run.SessionID, run.Started)
+		// A job's reply that ends with SILENT sends nothing, even with text
+		// above it: that text is mostly a status the job was told to leave
+		// out, and no one waits for it.
+		_, quiet := runner.Unsaid(run.Output)
 		note := chat.MemoryNote(memory.Changed(d.cfg, stamp), d.chat.Remembered(run.SessionID, run.Started))
 		run.Delivered = d.deliver(j, run, quiet, note)
 		// A run that has nothing for the user leaves nothing to go on
@@ -667,12 +669,6 @@ type AddRequest struct {
 	// Slot is main or second, the chat's model the job runs on.
 	Slot   string `json:"slot"`
 	Silent bool   `json:"silent"`
-}
-
-// QuietRequest is the body of POST /quiet.
-type QuietRequest struct {
-	// Session is the DEN_SESSION of the agent that has nothing to send.
-	Session string `json:"session"`
 }
 
 // RememberedRequest is the body of POST /remembered: a line on what the
@@ -903,21 +899,6 @@ func (d *daemon) routes() http.Handler {
 	}
 	mux.HandleFunc("POST /sessions/{id}/archive", archive(true))
 	mux.HandleFunc("DELETE /sessions/{id}/archive", archive(false))
-
-	mux.HandleFunc("POST /quiet", func(w http.ResponseWriter, r *http.Request) {
-		var req QuietRequest
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
-		}
-		if req.Session == "" {
-			fail(w, http.StatusBadRequest, errors.New("no session"))
-			return
-		}
-
-		d.chat.Quiet(req.Session)
-		reply(w, http.StatusOK, map[string]bool{"quiet": true})
-	})
 
 	mux.HandleFunc("POST /remembered", func(w http.ResponseWriter, r *http.Request) {
 		var req RememberedRequest

@@ -14,7 +14,7 @@ func TestSilent(t *testing.T) {
 		t.Error("a reply with text was silent")
 	}
 	if !silent(job, run, true) {
-		t.Error("a quiet run had something to send")
+		t.Error("a SILENT run had something to send")
 	}
 	if !silent(job, jobs.Run{Job: "news"}, false) {
 		t.Error("an empty reply had something to send")
@@ -25,17 +25,17 @@ func TestSilent(t *testing.T) {
 
 	// A failure always reaches the user.
 	if silent(job, jobs.Run{Job: "news", Error: "timed out"}, true) {
-		t.Error("a failed quiet run was silent")
+		t.Error("a failed SILENT run was silent")
 	}
 }
 
 func TestDeliverQuiet(t *testing.T) {
-	// A quiet run sends nothing, so deliver needs neither Telegram nor the
+	// A SILENT run sends nothing, so deliver needs neither Telegram nor the
 	// chat.
 	d := &daemon{}
 	run := jobs.Run{Job: "news", Output: "Three new posts."}
 
 	if d.deliver(jobs.Job{Name: "news", Title: "News"}, run, true, nil) {
-		t.Error("a quiet run was delivered")
+		t.Error("a SILENT run was delivered")
 	}
 }

@@ -34,3 +34,24 @@ func TestTail(t *testing.T) {
 		t.Errorf("lastLine = %q", got)
 	}
 }
+
+func TestUnsaid(t *testing.T) {
+	cases := []struct {
+		reply, text string
+		silent      bool
+	}{
+		{"SILENT", "", true},
+		{"  SILENT\n", "", true},
+		{"Checked the inbox.\nSILENT", "Checked the inbox.", true},
+		{"Got it.\n\n  SILENT  ", "Got it.", true},
+		{"Reply with SILENT when there is nothing.", "Reply with SILENT when there is nothing.", false},
+		{"SILENT\nThree new posts.", "SILENT\nThree new posts.", false},
+		{"Silent", "Silent", false},
+		{"", "", false},
+	}
+	for _, c := range cases {
+		if text, silent := Unsaid(c.reply); text != c.text || silent != c.silent {
+			t.Errorf("Unsaid(%q) = %q, %v; want %q, %v", c.reply, text, silent, c.text, c.silent)
+		}
+	}
+}

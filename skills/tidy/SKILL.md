@@ -26,6 +26,8 @@ You keep `~/space` easy to find things in. Most nights there is little or nothin
 
 3. Rewrite each skill over 750 words, which `wc -w .fx/skills/*/SKILL.md` shows, down to under 600: merge rules that say the same thing, and drop the history of past runs, such as their dates and results. Keep every rule, the limits rules set, and the user's quoted words, even when the skill stays longer. Leave a skill of 750 words or fewer as it is: trimming a few words each night wears its rules down.
 
+   Where a skill or a job's prompt tells how to send nothing, such as with `den quiet` or SILENT, say it in plain words instead, such as "send nothing when there is no new mail": den tells the agent how, and its way changes.
+
 4. Check the notes' descriptions. Each note starts with frontmatter whose `description` says what the note holds in one phrase of at most 15 words:
 
    ```markdown
@@ -43,7 +45,7 @@ You keep `~/space` easy to find things in. Most nights there is little or nothin
    touch .tidy-stamp
    ```
 
-6. Reply with one to three short lines on what changed, such as "Folded the news-daily reports into notes/news.md; the job no longer writes them." Write them in the language the user writes to you in. If nothing changed, run `den quiet` instead.
+6. Reply with one to three short lines on what changed, such as "Folded the news-daily reports into notes/news.md; the job no longer writes them." Write them in the language the user writes to you in. If nothing changed, send nothing.
 
 ## Do not
 

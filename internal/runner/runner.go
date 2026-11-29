@@ -28,9 +28,24 @@ import (
 //go:embed system.md
 var systemPrompt string
 
+// Silent is the reply that tells den a turn has nothing to send.
+const Silent = "SILENT"
+
+// Unsaid splits Silent off the end of reply: the text above it, and whether
+// the reply ended with Silent on a line of its own. A reply that only holds
+// Silent somewhere else, such as in a quote, is text.
+func Unsaid(reply string) (text string, silent bool) {
+	trimmed := strings.TrimSpace(reply)
+	i := strings.LastIndex(trimmed, "\n")
+	if strings.TrimSpace(trimmed[i+1:]) != Silent {
+		return reply, false
+	}
+	return strings.TrimSpace(trimmed[:i+1]), true
+}
+
 const deliveredNote = "This is the scheduled den job %s. It runs in a fresh session without the user's chat history. " +
 	"Your final reply is sent to the user as a notification: only the result, short and self-contained, not what you did to get it. " +
-	"When there is nothing worth sending, run den quiet as your last step."
+	"When there is nothing worth sending, reply with exactly the English word " + Silent + ", untranslated."
 
 const silentNote = "This is the scheduled den job %s. It runs in a fresh session without the user's chat history. " +
 	"Your final reply is saved in the job log and is not sent to the user."

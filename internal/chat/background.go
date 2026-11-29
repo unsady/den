@@ -166,6 +166,10 @@ func (c *Chat) runBackground(ctx context.Context, telegram *notify.Telegram, tas
 			return
 		}
 		c.Events.Publish(events.Event{Type: events.Message, At: asked, Session: session, Title: s.Title, Kind: string(store.KindBackground), Text: task})
+		if !spoken(&reply) {
+			log.Printf("chat: the background turn had nothing to tell")
+			return
+		}
 		c.Events.Publish(events.Event{Type: events.Reply, Session: session, Title: s.Title, Kind: string(store.KindBackground), Text: answer(reply, false), Failed: reply.Error != "", Memory: note})
 		if !c.inTelegram(session) {
 			return
