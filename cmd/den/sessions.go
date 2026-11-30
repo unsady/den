@@ -54,15 +54,13 @@ func sessionsCommand(cfg config.Config, args []string) error {
 
 		// A job's run, such as the one that asks, is left out unless the
 		// user wrote in it.
-		var runs []struct {
-			ID string `json:"id"`
-		}
-		if err := client.New(cfg).Do(http.MethodGet, "/sessions?kind=job", nil, &runs); err != nil {
+		var runs []string
+		if err := client.New(cfg).Do(http.MethodGet, "/sessions/runs", nil, &runs); err != nil {
 			return err
 		}
 		jobRuns := make(map[string]bool, len(runs))
-		for _, r := range runs {
-			jobRuns[r.ID] = true
+		for _, id := range runs {
+			jobRuns[id] = true
 		}
 
 		d, err := sessions.Collect(cfg.Sessions, cutoff, os.Getenv("DEN_SESSION"), jobRuns, sessions.Budget)

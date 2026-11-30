@@ -513,6 +513,19 @@ func (d *daemon) stopped() bool {
 	}
 }
 
+// jobRuns names the sessions of job runs, archived ones too.
+func (d *daemon) jobRuns(ctx context.Context) (map[string]bool, error) {
+	runs, err := d.db.Sessions(ctx, store.Filter{Kinds: []store.Kind{store.KindJob}, Shelf: store.Everywhere})
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(runs))
+	for _, r := range runs {
+		ids[r.ID] = true
+	}
+	return ids, nil
+}
+
 // maxParts is how many runs the nightly review takes at most in a night.
 const maxParts = 5
 
@@ -529,14 +542,10 @@ func (d *daemon) reviewed() time.Time {
 // unreviewed says whether conversations the nightly review has not read
 // are left.
 func (d *daemon) unreviewed() bool {
-	runs, err := d.db.Sessions(d.ctx, store.Filter{Kinds: []store.Kind{store.KindJob}, Shelf: store.Everywhere})
+	jobRuns, err := d.jobRuns(d.ctx)
 	if err != nil {
 		log.Printf("reflect: list job runs: %v", err)
 		return false
-	}
-	jobRuns := make(map[string]bool, len(runs))
-	for _, r := range runs {
-		jobRuns[r.ID] = true
 	}
 
 	digest, err := sessions.Collect(d.cfg.Sessions, d.reviewed(), "", jobRuns, sessions.Budget)
@@ -936,6 +945,20 @@ func (d *daemon) routes() http.Handler {
 			return
 		}
 		reply(w, http.StatusOK, runs)
+	})
+
+	// The sessions of job runs, for the nightly review to leave out.
+	mux.HandleFunc("GET /sessions/runs", func(w http.ResponseWriter, r *http.Request) {
+		runs, err := d.jobRuns(r.Context())
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		ids := make([]string, 0, len(runs))
+		for id := range runs {
+			ids = append(ids, id)
+		}
+		reply(w, http.StatusOK, ids)
 	})
 
 	mux.HandleFunc("DELETE /sessions/{id}", func(w http.ResponseWriter, r *http.Request) {

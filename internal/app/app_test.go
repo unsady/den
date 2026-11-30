@@ -311,14 +311,6 @@ func TestServer(t *testing.T) {
 		t.Fatalf("gone question: %d", status)
 	}
 
-	// ?kind= lists every session of that kind, the archived ones too.
-	if _, body := call("GET", "/sessions?kind=chat", token, ""); !strings.Contains(body, `"id":"s1"`) {
-		t.Fatalf("chat sessions: %s", body)
-	}
-	if _, body := call("GET", "/sessions?kind=job", token, ""); strings.TrimSpace(body) != "[]" {
-		t.Fatalf("job sessions: %s", body)
-	}
-
 	if status, _ := call("GET", "/sessions/..", token, ""); status == http.StatusOK {
 		t.Fatal("a path outside the sessions was read")
 	}

@@ -295,12 +295,6 @@ func (s *Server) Handler() http.Handler {
 		if query.Get("archived") == "1" {
 			shelf = store.Archive
 		}
-		// ?kind= keeps the sessions of one kind, from the feed and the
-		// archive, all of them.
-		kind := query.Get("kind")
-		if kind != "" {
-			shelf, limit, paged = store.Everywhere, 1<<20, false
-		}
 		list, err := s.chat.Sessions(r.Context(), shelf, query.Get("job"), before, limit)
 		if err != nil {
 			fail(w, http.StatusInternalServerError, err)
@@ -308,9 +302,6 @@ func (s *Server) Handler() http.Handler {
 		}
 		out := make([]session, 0, len(list))
 		for _, l := range list {
-			if kind != "" && string(l.Kind) != kind {
-				continue
-			}
 			out = append(out, session{ID: l.ID, Kind: string(l.Kind), Parent: l.Parent, Job: l.Job, Title: l.Title, Archived: l.Archived, Updated: l.Updated, Context: l.Context})
 		}
 		if !paged {
