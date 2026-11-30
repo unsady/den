@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
+	"strings"
 	"text/tabwriter"
 	"time"
 
@@ -38,7 +40,7 @@ func sessionsCommand(cfg config.Config, args []string) error {
 	case "recent":
 		fs := flag.NewFlagSet("sessions recent", flag.ContinueOnError)
 		since := fs.Duration("since", 24*time.Hour, "how far back to look")
-		after := fs.String("after", "", "list sessions changed after this file's modification time")
+		after := fs.String("after", "", "start after this file's modification time")
 		if _, err := parse(fs, args[1:]); err != nil {
 			return err
 		}
@@ -50,18 +52,41 @@ func sessionsCommand(cfg config.Config, args []string) error {
 			}
 		}
 
-		if _, err := sessions.Export(cfg.Sessions, cfg.Archive, false); err != nil {
+		// A job's run, such as the one that asks, is left out unless the
+		// user wrote in it.
+		var runs []string
+		if err := client.New(cfg).Do(http.MethodGet, "/sessions/runs", nil, &runs); err != nil {
 			return err
 		}
-		// The agent that asks, such as the reflect job's, is not one to read.
-		paths, err := sessions.Recent(cfg.Sessions, cfg.Archive, cutoff, os.Getenv("DEN_SESSION"))
+		jobRuns := make(map[string]bool, len(runs))
+		for _, id := range runs {
+			jobRuns[id] = true
+		}
+
+		d, err := sessions.Collect(cfg.Sessions, cutoff, os.Getenv("DEN_SESSION"), jobRuns, sessions.Budget)
 		if err != nil {
 			return err
 		}
-		for _, p := range paths {
-			fmt.Println(p)
+		if d.Count == 0 {
+			fmt.Printf("No conversations since %s.\n", cutoff.Local().Format("2006-01-02 15:04"))
+		} else {
+			// The digest goes to a file: a command's output reaches the
+			// agent cut short.
+			path := filepath.Join(os.TempDir(), "den-review.md")
+			if err := os.WriteFile(path, []byte(d.Text), 0o644); err != nil {
+				return err
+			}
+			lines := strings.Count(d.Text, "\n")
+			fmt.Printf("%d sessions, %d lines: %s\n", d.Count, lines, path)
+			if d.Rest > 0 {
+				fmt.Printf("%d more sessions come in the next part.\n", d.Rest)
+			}
+		}
+		if *after != "" && !d.End.IsZero() {
+			fmt.Printf("When done: touch -d @%.3f %s\n", float64(d.End.UnixMilli())/1000, *after)
 		}
 		return nil
+
 	case "ls":
 		fs := flag.NewFlagSet("sessions ls", flag.ContinueOnError)
 		count := fs.Int("n", 30, "how many sessions to list")

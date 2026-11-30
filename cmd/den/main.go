@@ -39,7 +39,8 @@ Usage:
                                 request and write one JSON answer per item
   den sessions export [--force] Write fx sessions as markdown into the archive
   den sessions recent [--since 24h] [--after <file>]
-                                Export, then list sessions that changed since then
+                                What the user wrote since then, with the replies,
+                                as one text, in parts of about 50k tokens
   den sessions ls [-n <count>]  The latest sessions: id, turns, when, and title
   den sessions rm <id>...       Delete sessions, and the chat forgets them; an id
                                 that starts with - goes after --

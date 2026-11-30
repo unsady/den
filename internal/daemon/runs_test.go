@@ -1,39 +1,52 @@
 package daemon
 
 import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
 	"testing"
-	"time"
+
+	"github.com/unsady/den/internal/config"
+	"github.com/unsady/den/internal/store"
 )
 
-func TestRunsText(t *testing.T) {
-	now := time.Now()
-	runs := map[string]*mapRun{
-		"b": {label: "muse-spark-1.3", started: now, done: 3, total: 8},
-		"a": {label: "deepseek-v4.1-flash", started: now.Add(-time.Minute), done: 38, total: 54, failed: 1},
+// The CLI asks den's socket which sessions are job runs, so the nightly
+// review leaves them out.
+func TestJobRunsRoute(t *testing.T) {
+	cfg := config.Config{State: t.TempDir()}
+	db, err := store.Open(filepath.Join(cfg.State, store.File))
+	if err != nil {
+		t.Fatal(err)
 	}
-	want := "🗂 den map\ndeepseek-v4.1-flash · 38 of 54 · 1 failed\nmuse-spark-1.3 · 3 of 8"
-	if got := runsText(runs); got != want {
-		t.Fatalf("got %q", got)
-	}
-}
+	defer db.Close()
 
-func TestSessionRuns(t *testing.T) {
-	now := time.Now()
-	runs := map[string]*mapRun{
-		"b": {session: "s1", label: "muse-spark-1.3", started: now, done: 3, total: 8},
-		"a": {session: "s1", label: "deepseek-v4.1-flash", started: now.Add(-time.Minute), done: 38, total: 54},
-		"c": {session: "s2", label: "flash", started: now, total: 5},
-		"d": {label: "flash", started: now, total: 2},
+	ctx := context.Background()
+	for _, s := range []store.Session{
+		{ID: "run", Kind: store.KindJob, Job: "news"},
+		{ID: "chat", Kind: store.KindChat},
+	} {
+		if err := db.AddSession(ctx, s); err != nil {
+			t.Fatal(err)
+		}
 	}
-	got := sessionRuns(runs)
-	if len(got) != 2 || got["s1"] != "den map · deepseek-v4.1-flash · 38 of 54; den map · muse-spark-1.3 · 3 of 8" || got["s2"] != "den map · flash · 0 of 5" {
-		t.Fatalf("got %q", got)
+	if err := db.SetArchived(ctx, "run", true); err != nil {
+		t.Fatal(err)
 	}
-}
 
-func TestWithoutProgress(t *testing.T) {
-	out := "Asking a/b about each item of x.jsonl…\nden map: 3 of 9 done, 0 failed, $0.0000 so far\nnot run: quota\n"
-	if got := withoutProgress(out); got != "not run: quota\n" {
-		t.Fatalf("got %q", got)
+	d := &daemon{ctx: ctx, cfg: cfg, db: db}
+	rec := httptest.NewRecorder()
+	d.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sessions/runs", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+
+	var ids []string
+	if err := json.Unmarshal(rec.Body.Bytes(), &ids); err != nil {
+		t.Fatal(err)
+	}
+	if len(ids) != 1 || ids[0] != "run" {
+		t.Fatalf("job runs: %v", ids)
 	}
 }

@@ -5,7 +5,7 @@ description: Keep the space easy to search: fold logs and reports in notes/ into
 
 # tidy
 
-You keep `~/space` easy to find things in. Most nights there is little or nothing to do, and that is a good outcome.
+You keep `~/space` easy to find things in. An empty result is fine, but only after you have gone through every step.
 
 ## Steps
 
@@ -38,19 +38,21 @@ You keep `~/space` easy to find things in. Most nights there is little or nothin
 
    Add a missing one, shorten a longer one, and fix one that no longer matches the note. When two notes cover the same topic, merge them into one.
 
-5. Commit only the paths you changed, since other sessions may have work in progress here, then stamp:
+5. Check the User section of `AGENTS.md`: it holds who the user is and the rules for every conversation. Move each rule for one kind of task to that task's skill, or to its note when there is no skill, with the user's words and the date, and delete it from User.
+
+6. Commit only the paths you changed, since other sessions may have work in progress here, then stamp:
 
    ```bash
    git add -- <paths> && git commit -m "tidy: <what changed>"
    touch .tidy-stamp
    ```
 
-6. Reply with one to three short lines on what changed, such as "Folded the news-daily reports into notes/news.md; the job no longer writes them." Write them in the language the user writes to you in. If nothing changed, send nothing.
+7. Reply with one to three short lines on what changed, such as "Folded the news-daily reports into notes/news.md; the job no longer writes them." Write them in the language the user writes to you in. If nothing changed, send nothing.
 
 ## Do not
 
 - Change what a note says beyond merging and removing logs: facts and the user's decisions stay.
-- Delete data a job reads, such as a database or a script, or anything outside `notes/` and `.fx/skills/`.
+- Delete data a job reads, such as a database or a script, or anything outside `notes/`, `.fx/skills/`, and the User section.
 - Change a job's schedule, slot, or what it does.
 
 ## Local findings

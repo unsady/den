@@ -8,10 +8,14 @@ release notes.
 
 ### Changed
 
+- The nightly Tidy moves a rule for one kind of task out of the memory's User section into that task's skill or note, and goes through every step before it reports nothing to do.
+- The agent keeps a rule for one kind of task, such as trip planning, in that task's skill instead of the memory every session loads, which keeps the User section for what holds everywhere.
+- The nightly Reflect reads the conversations as one digest instead of session by session, which takes several times fewer tokens. Runs of jobs you did not answer are left out, and a long chat shows only what is new since the last review. A long backlog comes in parts of about 50k tokens, each in a run of its own, so a review never overflows the model's context.
 - The app no longer needs Tailscale: it talks to den over TLS with den's own certificate, which the `den://` link pins, so it is safe on any network, and no domain is needed. `den app pair` publishes den's port on 127.0.0.1 by default, for the app on the same computer; `--address` picks another, such as a server's public address. Run `den app pair` again on every device after updating: the links made before no longer connect.
 
 ### Fixed
 
+- The nightly Reflect no longer marks conversations reviewed that it did not read: it marks only the part it was given, and a quick "nothing to save" no longer skips the days before it.
 - A message sent while the agent was answering an earlier one no longer swallows that answer: the agent's answer to the earlier message comes as a reply of its own, and the new message gets the next one.
 
 ### Changed

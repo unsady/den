@@ -432,56 +432,128 @@ func (d *daemon) start(j jobs.Job) bool {
 		}
 		defer func() { <-d.slots }()
 
-		log.Printf("job %s: started", j.Name)
-		choice := d.chat.Choice(d.ctx, j.Slot)
-		// The run's session is in the store before it runs, so what its
-		// commands report goes there, and it is not deleted meanwhile.
-		session := store.NewID()
-		var run jobs.Run
-		stamp := memory.Stamp(d.cfg)
-		err := d.db.AddSession(d.ctx, store.Session{
-			ID: session, Kind: store.KindJob, Job: j.Name, Title: j.Title,
-			Choice: store.Choice{Provider: choice.Provider, Model: choice.Model, Effort: choice.Effort},
-		})
-		if err != nil {
-			run = jobs.Run{Job: j.Name, Started: time.Now(), Error: fmt.Sprintf("den could not keep its session: %v", err)}
-		} else {
-			release := d.chat.Occupy(session)
-			run = runner.Run(d.ctx, d.cfg, j, choice, session)
-			release()
-			if d.ctx.Err() != nil && run.Error != "" {
-				run.Error = "den restarted before the run ended"
+		// The nightly review reads the conversations in parts, and goes on
+		// with the next part while one is left and the last one moved on.
+		for part := 1; ; part++ {
+			reviewed := d.reviewed()
+			run := d.run(j)
+			if j.Name != reflectJob || run.Error != "" || part == maxParts || d.stopped() {
+				break
 			}
-		}
-
-		// A job's reply that ends with SILENT sends nothing, even with text
-		// above it: that text is mostly a status the job was told to leave
-		// out, and no one waits for it.
-		_, quiet := runner.Unsaid(run.Output)
-		note := chat.MemoryNote(memory.Changed(d.cfg, stamp), d.chat.Remembered(run.SessionID, run.Started))
-		run.Delivered = d.deliver(j, run, quiet, note)
-		// A run that has nothing for the user leaves nothing to go on
-		// with, so its session goes. One den failed to send keeps it, and
-		// so does one with an action that waits for the user, since den
-		// tells its agent what came of it there.
-		if silent(j, run, quiet) && run.SessionID != "" && !d.reports.waits(run.SessionID) {
-			if _, err := d.deleteSession(d.ctx, run.SessionID); err != nil {
-				log.Printf("job %s: delete session: %v", j.Name, err)
+			if !d.reviewed().After(reviewed) || !d.unreviewed() {
+				break
 			}
-			run.SessionID = ""
+			log.Printf("job %s: more conversations to review, running part %d", j.Name, part+1)
 		}
-		if run.InputTokens > 0 || run.OutputTokens > 0 {
-			d.usage.Add("jobs", time.Now(), run.InputTokens, run.OutputTokens)
-		}
-
-		if err := d.store.Finish(run); err != nil {
-			log.Printf("job %s: save run: %v", j.Name, err)
-		}
-		// The apps' jobs page shows how the run ended.
-		d.chat.JobsChanged()
-		log.Printf("job %s: %s in %s", j.Name, run.Status(), run.Duration)
 	}()
 	return true
+}
+
+// run runs j once in a session of its own, delivers its reply, and keeps
+// the run.
+func (d *daemon) run(j jobs.Job) jobs.Run {
+	log.Printf("job %s: started", j.Name)
+	choice := d.chat.Choice(d.ctx, j.Slot)
+	// The run's session is in the store before it runs, so what its
+	// commands report goes there, and it is not deleted meanwhile.
+	session := store.NewID()
+	var run jobs.Run
+	stamp := memory.Stamp(d.cfg)
+	err := d.db.AddSession(d.ctx, store.Session{
+		ID: session, Kind: store.KindJob, Job: j.Name, Title: j.Title,
+		Choice: store.Choice{Provider: choice.Provider, Model: choice.Model, Effort: choice.Effort},
+	})
+	if err != nil {
+		run = jobs.Run{Job: j.Name, Started: time.Now(), Error: fmt.Sprintf("den could not keep its session: %v", err)}
+	} else {
+		release := d.chat.Occupy(session)
+		run = runner.Run(d.ctx, d.cfg, j, choice, session)
+		release()
+		if d.ctx.Err() != nil && run.Error != "" {
+			run.Error = "den restarted before the run ended"
+		}
+	}
+
+	// A job's reply that ends with SILENT sends nothing, even with text
+	// above it: that text is mostly a status the job was told to leave
+	// out, and no one waits for it.
+	_, quiet := runner.Unsaid(run.Output)
+	note := chat.MemoryNote(memory.Changed(d.cfg, stamp), d.chat.Remembered(run.SessionID, run.Started))
+	run.Delivered = d.deliver(j, run, quiet, note)
+	// A run that has nothing for the user leaves nothing to go on
+	// with, so its session goes. One den failed to send keeps it, and
+	// so does one with an action that waits for the user, since den
+	// tells its agent what came of it there.
+	if silent(j, run, quiet) && run.SessionID != "" && !d.reports.waits(run.SessionID) {
+		if _, err := d.deleteSession(d.ctx, run.SessionID); err != nil {
+			log.Printf("job %s: delete session: %v", j.Name, err)
+		}
+		run.SessionID = ""
+	}
+	if run.InputTokens > 0 || run.OutputTokens > 0 {
+		d.usage.Add("jobs", time.Now(), run.InputTokens, run.OutputTokens)
+	}
+
+	if err := d.store.Finish(run); err != nil {
+		log.Printf("job %s: save run: %v", j.Name, err)
+	}
+	// The apps' jobs page shows how the run ended.
+	d.chat.JobsChanged()
+	log.Printf("job %s: %s in %s", j.Name, run.Status(), run.Duration)
+	return run
+}
+
+// stopped says whether den is stopping, and so starts no new work.
+func (d *daemon) stopped() bool {
+	select {
+	case <-d.stopping:
+		return true
+	default:
+		return false
+	}
+}
+
+// jobRuns names the sessions of job runs, archived ones too.
+func (d *daemon) jobRuns(ctx context.Context) (map[string]bool, error) {
+	runs, err := d.db.Sessions(ctx, store.Filter{Kinds: []store.Kind{store.KindJob}, Shelf: store.Everywhere})
+	if err != nil {
+		return nil, err
+	}
+	ids := make(map[string]bool, len(runs))
+	for _, r := range runs {
+		ids[r.ID] = true
+	}
+	return ids, nil
+}
+
+// maxParts is how many runs the nightly review takes at most in a night.
+const maxParts = 5
+
+// reviewed is when the conversations the nightly review has read end: the
+// time of its stamp in the space, which the reflect skill sets.
+func (d *daemon) reviewed() time.Time {
+	info, err := os.Stat(filepath.Join(d.cfg.Space, ".reflect-stamp"))
+	if err != nil {
+		return time.Time{}
+	}
+	return info.ModTime()
+}
+
+// unreviewed says whether conversations the nightly review has not read
+// are left.
+func (d *daemon) unreviewed() bool {
+	jobRuns, err := d.jobRuns(d.ctx)
+	if err != nil {
+		log.Printf("reflect: list job runs: %v", err)
+		return false
+	}
+
+	digest, err := sessions.Collect(d.cfg.Sessions, d.reviewed(), "", jobRuns, sessions.Budget)
+	if err != nil {
+		log.Printf("reflect: collect: %v", err)
+		return false
+	}
+	return digest.Count > 0
 }
 
 // ListJobs serves the chat's /jobs.
@@ -873,6 +945,20 @@ func (d *daemon) routes() http.Handler {
 			return
 		}
 		reply(w, http.StatusOK, runs)
+	})
+
+	// The sessions of job runs, for the nightly review to leave out.
+	mux.HandleFunc("GET /sessions/runs", func(w http.ResponseWriter, r *http.Request) {
+		runs, err := d.jobRuns(r.Context())
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		ids := make([]string, 0, len(runs))
+		for id := range runs {
+			ids = append(ids, id)
+		}
+		reply(w, http.StatusOK, ids)
 	})
 
 	mux.HandleFunc("DELETE /sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
