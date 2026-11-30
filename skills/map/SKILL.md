@@ -22,7 +22,7 @@ jq -c '.records[] | {id, title, company, location, text: (.description | .[0:800
 Say what an item is, the criteria, and the exact JSON to answer with, with a small set of allowed values for any verdict. Put the hard cases you already know as short examples. When a wrong answer is costly, ask for a short exact quote from the item as evidence, and let unclear items take a value such as `uncertain` instead of a guess.
 
 ```text
-You screen one job ad for a senior TypeScript developer who works remotely from Serbia.
+You screen one job ad for a senior backend developer who wants a remote role.
 Answer {"verdict": "fit|unclear|reject", "quote": "<exact words from the ad that decide it>", "reason": "<one sentence>"}.
 Reject only when the ad itself rules the role out; missing details mean unclear.
 ```
