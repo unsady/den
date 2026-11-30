@@ -132,6 +132,22 @@ func fakeACP(args []string) {
 			if !wait(5 * time.Second) {
 				stop = "cancelled"
 			}
+		case strings.HasPrefix(first, "answer"):
+			// The agent answers, a steer joins the turn, and the agent
+			// takes a step for it before it answers that too.
+			update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": "First answer."}})
+			for range 100 {
+				mu.Lock()
+				joined := slices.Clone(steered)
+				mu.Unlock()
+				if len(joined) > 0 {
+					update(map[string]any{"sessionUpdate": "user_message_chunk", "content": map[string]any{"type": "text", "text": joined[0]},
+						"_meta": map[string]any{"fx": map[string]any{"steering": map[string]any{"requestId": 9}}}})
+					break
+				}
+				time.Sleep(50 * time.Millisecond)
+			}
+			tool("Writing", "path", "list.md")
 		case strings.HasPrefix(first, "steps"):
 			tool("Reading", "path", "a.txt")
 			tool("Running", "command", "ls")
@@ -302,6 +318,21 @@ func TestSteer(t *testing.T) {
 		t.Fatalf("the steered message got a turn of its own: %q", got)
 	case <-time.After(300 * time.Millisecond):
 	}
+}
+
+// TestSteerAfterAnswer sends what the agent wrote before a steer joined the
+// turn as a reply of its own, though a step followed it.
+func TestSteerAfterAnswer(t *testing.T) {
+	cfg, telegram := startChat(t, nil)
+
+	telegram.message(42, "answer")
+	waitFor(t, func() bool {
+		data, _ := os.ReadFile(filepath.Join(cfg.Space, "last-prompt"))
+		return string(data) == "answer"
+	})
+	telegram.update(42, map[string]any{"text": "and this"})
+	telegram.expect(t, "First answer.")
+	telegram.expect(t, "resume=none msg=answer lines=1 steered=and this")
 }
 
 // TestSteerOwnTurn passes a message into a turn on an agent of its own, such

@@ -254,6 +254,9 @@ func TestPromptStreamsEvents(t *testing.T) {
 			"modelResponseRecovery": map[string]any{"state": "waiting", "attempt": 4, "message": "Gateway error · next try in 8s"},
 		}}})
 		f.update("s1", map[string]any{"sessionUpdate": "session_info_update", "_meta": map[string]any{"fx": map[string]any{"modelResponseRecovery": nil}}})
+		f.update("s1", map[string]any{"sessionUpdate": "user_message_chunk", "messageId": "m1", "content": map[string]any{"type": "text", "text": "be brief"},
+			"_meta": map[string]any{"fx": map[string]any{"steering": map[string]any{"requestId": 4}}}})
+		f.update("s1", map[string]any{"sessionUpdate": "user_message_chunk", "messageId": "m2", "content": map[string]any{"type": "text", "text": "old"}})
 		f.reply(req, map[string]any{"stopReason": "end_turn", "usage": map[string]any{"inputTokens": 7, "outputTokens": 3}})
 	}()
 
@@ -275,7 +278,7 @@ func TestPromptStreamsEvents(t *testing.T) {
 	for _, e := range events {
 		kinds = append(kinds, e.Kind)
 	}
-	want := "thought text tool_call tool_update text usage notice other recovery recovery"
+	want := "thought text tool_call tool_update text usage notice other recovery recovery steered other"
 	if strings.Join(kinds, " ") != want {
 		t.Fatalf("kinds = %v, want %s", kinds, want)
 	}
@@ -296,6 +299,9 @@ func TestPromptStreamsEvents(t *testing.T) {
 	}
 	if events[8].Text != "Gateway error · next try in 8s" || events[8].Status != "waiting" {
 		t.Errorf("recovery = %+v", events[8])
+	}
+	if events[10].Text != "be brief" {
+		t.Errorf("steered = %+v", events[10])
 	}
 	if events[9].Text != "" || events[9].Status != "" {
 		t.Errorf("recovered = %+v", events[9])

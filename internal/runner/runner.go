@@ -109,9 +109,14 @@ type Request struct {
 	// Said, when set, receives what the agent wrote before a step, right
 	// after that step's line went to Progress.
 	Said func(text string)
+	// Replied, when set, receives what the agent wrote before a message
+	// the user sent during the turn joined it: that text answered what came
+	// before, so it is a reply of its own, and Reply.Output holds only what
+	// the agent wrote after. Without it the text stays in the turn's text.
+	Replied func(text string)
 	// Draft, when set, receives the text the agent has written since its
 	// last step, whole, each time it grows, and an empty text once a step
-	// takes it as what the agent said before the step.
+	// takes it as what the agent said before the step, or Replied takes it.
 	Draft func(text string)
 	// Thinking, when set, hears that the model began to think, after a step
 	// or what it wrote; its next step or text ends that.

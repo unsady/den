@@ -98,6 +98,8 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 	// The reply is what the agent wrote after its last step. What it said
 	// before a step, such as "Reddit gives a stub, trying the old site", is
 	// not part of the answer but says what it does, so it goes to Said.
+	// What it wrote before a steer joined the turn answered the messages
+	// before the steer, so it goes to Replied.
 	var last strings.Builder
 	ooms := proc.OOMKills()
 	// The model thinks from its first thought after a step, or after what
@@ -136,6 +138,16 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 			if req.Draft != nil {
 				req.Draft(last.String())
 			}
+		case acp.KindSteered:
+			replied := strings.TrimSpace(last.String())
+			if replied == "" || req.Replied == nil {
+				break
+			}
+			last.Reset()
+			if req.Draft != nil {
+				req.Draft("")
+			}
+			req.Replied(replied)
 		case acp.KindToolCall:
 			thinking = false
 			said := strings.TrimSpace(last.String())
