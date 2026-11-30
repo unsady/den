@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Fixed
+
+- A message sent while the agent was answering an earlier one no longer swallows that answer: the agent's answer to the earlier message comes as a reply of its own, and the new message gets the next one.
+
 ### Changed
 
 - The agent's "Memory updated" lines say what it now remembers, not what it did, and it no longer notes jobs it removed in its memory.

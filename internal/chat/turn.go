@@ -397,6 +397,14 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 		show, stopDrafts = c.telegramDrafts(turn)
 		chatDrafts = &drafter{start: draftStart, every: telegramDraftEvery, publish: show}
 	}
+	early := make(chan string, 16)
+	sentEarly := make(chan struct{})
+	go func() {
+		defer close(sentEarly)
+		for text := range early {
+			c.replied(ctx, t, text)
+		}
+	}()
 	req := runner.Request{
 		Prompt:   t.prompt,
 		Provider: t.choice.Provider,
@@ -427,6 +435,14 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 			case steps <- progress{said: text}:
 			default:
 			}
+		},
+		// A message that joined the turn after the agent answered the ones
+		// before gets the reply after it; the answer goes now, in turn,
+		// without holding up the agent's updates. A failure after it asks
+		// to continue rather than to run the answered messages again.
+		Replied: func(text string) {
+			stepped.Store(true)
+			early <- text
 		},
 		Draft: func(text string) {
 			drafts.set(text)
@@ -463,6 +479,9 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 	}
 	stamp := memory.Stamp(c.cfg)
 	reply := t.agent.Ask(turn, req)
+	// The turn's reply follows its early ones.
+	close(early)
+	<-sentEarly
 	note := MemoryNote(memory.Changed(c.cfg, stamp), c.Remembered(session, started))
 	drafts.end()
 	if chatDrafts != nil {
@@ -571,6 +590,38 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 		}
 		c.Sent(ids, session)
 	}
+}
+
+// replied sends what t's agent wrote before a message joined t, as a reply
+// of its own, while t goes on. The files t sends and what it remembered go
+// with the reply that ends it.
+func (c *Chat) replied(ctx context.Context, t chatTurn, text string) {
+	text, silent := runner.Unsaid(text)
+	if silent && text == "" {
+		return
+	}
+	c.Events.Publish(events.Event{Type: events.Reply, Session: t.session, Text: text})
+	if !t.telegram {
+		return
+	}
+
+	if label := c.Label(t.session); label != "" {
+		text = label + "\n\n" + text
+	}
+
+	telegram, err := notify.Load(c.cfg)
+	if err != nil {
+		log.Printf("chat: send: %v", err)
+		return
+	}
+
+	call, cancel := context.WithTimeout(ctx, time.Minute)
+	ids, err := telegram.SendIDs(call, text)
+	cancel()
+	if err != nil {
+		log.Printf("chat: send: %v", err)
+	}
+	c.Sent(ids, t.session)
 }
 
 // measure records session's size after a turn that started then, and

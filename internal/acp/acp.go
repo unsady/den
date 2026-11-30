@@ -76,14 +76,18 @@ const (
 	// failed, such as "Gateway error · next try in 8s · attempt 4"; one
 	// with no text says the model answered again.
 	KindRecovery = "recovery"
-	KindOther    = "other"
+	// KindSteered is fx's replay of a steer where it joined the running
+	// turn: what the agent writes after it answers the steer too.
+	KindSteered = "steered"
+	KindOther   = "other"
 )
 
 // Event is one session/update of a running prompt.
 type Event struct {
 	Kind string
 	// Text is the chunk for text and thought, the title of a notice, the
-	// output of a tool_update when it has any, and a recovery's message.
+	// output of a tool_update when it has any, a recovery's message, and a
+	// steer's text.
 	Text string
 	// ToolCallID, Title, ToolKind, and Status describe a tool call. Status
 	// is also the severity of a notice and the state of a recovery, such as
@@ -673,6 +677,7 @@ func parseEvent(raw json.RawMessage) Event {
 		Meta       struct {
 			Fx struct {
 				Recovery json.RawMessage `json:"modelResponseRecovery"`
+				Steering json.RawMessage `json:"steering"`
 			} `json:"fx"`
 		} `json:"_meta"`
 	}
@@ -686,6 +691,13 @@ func parseEvent(raw json.RawMessage) Event {
 	case "agent_thought_chunk":
 		ev.Kind = KindThought
 		ev.Text = chunkText(u.Content)
+	case "user_message_chunk":
+		// fx replays the user's own messages too, such as the history of a
+		// session it loads; only a steer carries this key.
+		if s := string(u.Meta.Fx.Steering); s != "" && s != "null" {
+			ev.Kind = KindSteered
+			ev.Text = chunkText(u.Content)
+		}
 	case "tool_call":
 		ev.Kind = KindToolCall
 		ev.ToolCallID, ev.Title, ev.ToolKind, ev.Status = u.ToolCallID, u.Title, u.ToolKind, u.Status
