@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Changed
+
+- The app no longer needs Tailscale: it talks to den over TLS with den's own certificate, which the `den://` link pins, so it is safe on any network, and no domain is needed. `den app pair` publishes den's port on 127.0.0.1 by default, for the app on the same computer; `--address` picks another, such as a server's public address. Run `den app pair` again on every device after updating: the links made before no longer connect.
+
 ### Fixed
 
 - A message sent while the agent was answering an earlier one no longer swallows that answer: the agent's answer to the earlier message comes as a reply of its own, and the new message gets the next one.

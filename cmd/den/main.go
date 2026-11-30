@@ -61,8 +61,9 @@ Usage:
   den connect google | mail     Connect Google over stdio, or a mailbox from the
                                 account on stdin (root only)
   den disconnect google | mail
-  den app token | unpair        Make the app's token, which replaces the last one,
-                                or forget it (root only)
+  den app token | unpair        Make a token for one more device and print it with
+                                the pin of den's certificate, or forget them all
+                                (root only)
   den backup [ls]               Back up den's state now, or list the backups (root only)
   den serve                     Run the daemon: scheduler, notifications, and chat
   den init                      Create the agent's space if it is missing

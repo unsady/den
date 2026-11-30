@@ -66,8 +66,8 @@ Usage:
   den service add [--header <name>] [--ask writes|deletes|never|always] [--about <text>] <name> <https-url>
                                 The same without the questions, but the token
   den service ls | rm <name>
-  den app pair [--address <ip>] Let the den app connect, on this machine's Tailscale
-                                address by default; prints what to paste in the app
+  den app pair [--address <ip>] Let the den app connect, on 127.0.0.1 by default;
+                                prints what to paste in the app
   den app unpair                Shut every app out
 
 Every other command, such as den job ls, runs in the container.

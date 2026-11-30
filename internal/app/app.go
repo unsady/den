@@ -3,9 +3,10 @@
 //
 // Every request carries a token that den app pair printed, one for each
 // device. den keeps only their hashes, among its secrets, so the agent can neither read it nor find it
-// in a file. The server listens on every address in the container; the host
-// publishes the port only on the address den app pair chose, such as the
-// machine's Tailscale address.
+// in a file. The server speaks TLS with its own certificate, which the app
+// trusts by the pin in the den:// link. It listens on every address in the
+// container; the host publishes the port only on the address den app pair
+// chose, 127.0.0.1 by default.
 package app
 
 import (
@@ -13,6 +14,7 @@ import (
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
+	"crypto/tls"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -108,6 +110,7 @@ func (s *Server) Serve(ctx context.Context, addr string) error {
 	if err != nil {
 		return err
 	}
+	ln = tls.NewListener(ln, &tls.Config{GetCertificate: (&certs{cfg: s.cfg}).get})
 	srv := &http.Server{Handler: s.Handler(), ReadHeaderTimeout: 10 * time.Second}
 	go func() {
 		<-ctx.Done()
@@ -157,34 +160,43 @@ func (s *Server) keep(ctx context.Context) {
 	}
 }
 
-// Pair makes a new token for one more device and returns it; the tokens
-// made before keep working. Only its hash is kept.
-func Pair(cfg config.Config) (string, error) {
+// Pair makes a new token for one more device and returns it with the pin of
+// the server's certificate; the tokens made before keep working. Only the
+// token's hash is kept.
+func Pair(cfg config.Config) (string, string, error) {
+	cert, err := certificate(cfg)
+	if err != nil {
+		return "", "", err
+	}
+
 	token := rand.Text()
 	sum := sha256.Sum256([]byte(token))
 	if err := os.MkdirAll(cfg.Secrets, 0o700); err != nil {
-		return "", err
+		return "", "", err
 	}
 
 	path := filepath.Join(cfg.Secrets, tokenFile)
 	kept, err := os.ReadFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return "", err
+		return "", "", err
 	}
 
 	hashes := append(strings.Fields(string(kept)), hex.EncodeToString(sum[:]))
 	if err := os.WriteFile(path, []byte(strings.Join(hashes, "\n")+"\n"), 0o600); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return token, nil
+	return token, pin(cert), nil
 }
 
-// Unpair forgets every token, so no app gets in until the next Pair, and
-// every phone, so none hears of what comes after.
+// Unpair forgets every token, so no app gets in until the next Pair, every
+// phone, so none hears of what comes after, and the certificate, so the next
+// Pair's link is the only one that pins the new one.
 func Unpair(cfg config.Config) error {
-	err := os.Remove(filepath.Join(cfg.Secrets, tokenFile))
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
+	for _, name := range []string{tokenFile, certFile} {
+		err := os.Remove(filepath.Join(cfg.Secrets, name))
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
 	}
 	return push.Forget(cfg)
 }
