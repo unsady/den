@@ -5,7 +5,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 )
 
 const index = `{"op":"put","id":"abc","role":"root","title":"","created":1794165718796}
@@ -69,16 +68,6 @@ func TestExport(t *testing.T) {
 		t.Fatalf("a re-exported session lost its file: %v", err)
 	}
 
-	before := time.UnixMilli(1794165718796 - 1)
-	if got, _ := Recent(sessionsDir, archive, before, ""); len(got) != 1 || got[0] != files[0] {
-		t.Errorf("recent before the update: %v", got)
-	}
-	if got, _ := Recent(sessionsDir, archive, before.Add(time.Hour), ""); len(got) != 0 {
-		t.Errorf("recent after the update: %v", got)
-	}
-	if got, _ := Recent(sessionsDir, archive, before, "abc"); len(got) != 0 {
-		t.Errorf("recent lists the session that asks: %v", got)
-	}
 }
 
 func write(t *testing.T, path, content string) {

@@ -5,21 +5,21 @@ description: Review the conversations since the last review and update memory an
 
 # reflect
 
-You learn from past sessions here. Most days there is little or nothing to save, and that is a good outcome.
+You learn from past sessions here. An empty result is fine, but only after you have read every conversation in the digest.
 
 ## Steps
 
-1. List the sessions that changed since the last review, or in the last day when there was none:
+1. Get the conversations since the last review, or from the last day when there was none:
 
    ```bash
    den sessions recent --after .reflect-stamp
    ```
 
-   Skip the runs of den's own jobs: their first message names the den job nightly-reflect or nightly-tidy, or "reflect" before it was renamed.
+   It writes one digest to a file and names it: what the user wrote, with the replies and one line per tool call, the oldest session first. Runs of jobs the user did not answer are left out. A long backlog comes in parts of about 50k tokens: review this part only, and den runs you again for the next.
 
-2. If there are no sessions, run `touch .reflect-stamp` and send nothing.
+2. If the digest says there are no conversations, run the `touch` command it ends with, if any, and send nothing.
 
-3. Read each session. The user's messages carry most of the signal: corrections, "remember", "always", "don't", and frustration with how something was done.
+3. Read the whole digest file. A read returns at most 400 lines, so ask for all its parts at once, with offsets, in one turn. The user's messages carry most of the signal: corrections, "remember", "always", "don't", and frustration with how something was done. A file the user sent shows as its path, which you can open when the reply does not make it clear.
 
 4. Decide what to change, using the rules below. Read a skill or section before you edit it.
 
@@ -30,11 +30,10 @@ You learn from past sessions here. Most days there is little or nothing to save,
    - Is it a method that worked, and not a setup failure, a tool that "does not work", or a story of one session?
    - Is it new, and not already in a built-in skill or another note?
 
-6. Commit only the paths you changed, since other sessions may have work in progress here, then stamp:
+6. Commit only the paths you changed, since other sessions may have work in progress here, then run the `touch` command the digest ends with, which marks where this part ends:
 
    ```bash
    git add -- <paths> && git commit -m "reflect: <what changed>"
-   touch .reflect-stamp
    ```
 
 7. Reply with one to three short lines on what changed, such as "User: prefers short answers. Skill trip-planning: check visa rules first." Write them in the language the user writes to you in, since the reply goes to them. If nothing changed, send nothing.

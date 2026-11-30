@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -85,7 +86,7 @@ func Export(sessionsDir, archiveDir string, force bool) (Stats, error) {
 			continue
 		}
 
-		doc, err := render(logPath, entry)
+		doc, _, err := render(logPath, entry, 0)
 		if err != nil {
 			return stats, fmt.Errorf("session %s: %w", id, err)
 		}
@@ -119,41 +120,6 @@ func Export(sessionsDir, archiveDir string, force bool) (Stats, error) {
 	return stats, os.WriteFile(statePath, data, 0o644)
 }
 
-// Recent returns the archive paths of exported sessions that changed after
-// cutoff, oldest first, all but the session self that asks. Run Export
-// first.
-func Recent(sessionsDir, archiveDir string, cutoff time.Time, self string) ([]string, error) {
-	index, err := readIndex(filepath.Join(sessionsDir, "index.jsonl"))
-	if err != nil {
-		return nil, err
-	}
-
-	state := map[string]exported{}
-	if data, err := os.ReadFile(filepath.Join(archiveDir, stateFile)); err == nil {
-		_ = json.Unmarshal(data, &state)
-	}
-
-	type item struct {
-		path    string
-		updated int64
-	}
-	var items []item
-	for id, entry := range index {
-		e, ok := state[id]
-		if !ok || id == self || entry.Updated <= cutoff.UnixMilli() {
-			continue
-		}
-		items = append(items, item{filepath.Join(archiveDir, e.Path), entry.Updated})
-	}
-	sort.Slice(items, func(a, b int) bool { return items[a].updated < items[b].updated })
-
-	paths := make([]string, len(items))
-	for i, it := range items {
-		paths[i] = it.path
-	}
-	return paths, nil
-}
-
 // readIndex returns the last entry of each live session in fx's index.
 func readIndex(path string) (map[string]indexEntry, error) {
 	f, err := os.Open(path)
@@ -183,16 +149,26 @@ func readIndex(path string) (map[string]indexEntry, error) {
 	return index, scanner.Err()
 }
 
-// render returns the session as markdown, or "" when the user never wrote.
-func render(logPath string, entry indexEntry) (string, error) {
+// turn is a user message with what the agent did after it, or what came
+// before the first one, whose at is 0.
+type turn struct {
+	at   int64
+	text strings.Builder
+}
+
+// render returns the session as markdown and how many messages the user
+// wrote in it, or "" when the user wrote none. With since above 0 it keeps
+// the turns the user started after since, and the one before them for
+// context, and returns "" when the user wrote nothing after since.
+func render(logPath string, entry indexEntry, since int64) (string, int, error) {
 	f, err := os.Open(logPath)
 	if err != nil {
-		return "", err
+		return "", 0, err
 	}
 	defer f.Close()
 
-	var body strings.Builder
 	workspace := entry.Workspace
+	turns := []*turn{{}}
 	users := 0
 	replying := false
 
@@ -210,6 +186,7 @@ func render(logPath string, entry indexEntry) (string, error) {
 			continue
 		}
 
+		t := turns[len(turns)-1]
 		switch e.Type {
 		case "user":
 			text := textOf(e.Data)
@@ -218,7 +195,9 @@ func render(logPath string, entry indexEntry) (string, error) {
 			}
 			users++
 			replying = false
-			fmt.Fprintf(&body, "## %s user\n\n%s\n\n", clock(e.TS), text)
+			t = &turn{at: e.TS}
+			turns = append(turns, t)
+			fmt.Fprintf(&t.text, "## %s user\n\n%s\n\n", clock(e.TS), text)
 
 		case "assistant":
 			text := textOf(e.Data)
@@ -226,24 +205,33 @@ func render(logPath string, entry indexEntry) (string, error) {
 				continue
 			}
 			if !replying {
-				body.WriteString("### fx\n\n")
+				t.text.WriteString("### fx\n\n")
 				replying = true
 			}
-			fmt.Fprintf(&body, "%s\n\n", text)
+			fmt.Fprintf(&t.text, "%s\n\n", text)
 
 		case "tool_call":
 			if !replying {
-				body.WriteString("### fx\n\n")
+				t.text.WriteString("### fx\n\n")
 				replying = true
 			}
-			fmt.Fprintf(&body, "- `%s`\n\n", toolLine(e.Data))
+			fmt.Fprintf(&t.text, "- `%s`\n\n", toolLine(e.Data))
 		}
 	}
 	if err := scanner.Err(); err != nil {
-		return "", err
+		return "", users, err
 	}
 	if users == 0 {
-		return "", nil
+		return "", 0, nil
+	}
+
+	start := 0
+	if since > 0 {
+		first := slices.IndexFunc(turns, func(t *turn) bool { return t.at > since })
+		if first < 0 {
+			return "", users, nil
+		}
+		start = max(first-1, 0)
 	}
 
 	var doc strings.Builder
@@ -254,8 +242,13 @@ func render(logPath string, entry indexEntry) (string, error) {
 		fmt.Fprintf(&doc, "- workspace: %s\n", workspace)
 	}
 	doc.WriteString("\n")
-	doc.WriteString(body.String())
-	return doc.String(), nil
+	if start > 0 {
+		doc.WriteString("(earlier turns left out)\n\n")
+	}
+	for _, t := range turns[start:] {
+		doc.WriteString(t.text.String())
+	}
+	return doc.String(), users, nil
 }
 
 func textOf(data json.RawMessage) string {
