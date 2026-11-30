@@ -174,7 +174,7 @@ func TestServer(t *testing.T) {
 		t.Fatalf("unpaired: %d", status)
 	}
 
-	token, err := Pair(cfg)
+	token, pinned, err := Pair(cfg)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -403,7 +403,10 @@ func TestServer(t *testing.T) {
 
 	// Another device pairs beside the first, and unpairing shuts both out,
 	// and stops the pushes to their phones.
-	again, _ := Pair(cfg)
+	again, pinnedAgain, _ := Pair(cfg)
+	if pinnedAgain != pinned {
+		t.Fatalf("another device got another pin: %s, %s", pinned, pinnedAgain)
+	}
 	for _, device := range []string{token, again} {
 		if status, _ := call("GET", "/setup", device, ""); status != http.StatusOK {
 			t.Fatalf("paired device: %d", status)
@@ -419,5 +422,11 @@ func TestServer(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(cfg.State, "push_devices.json")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the phones stay after unpair: %v", err)
+	}
+
+	// After unpairing, den has a new certificate, so the old links' pin
+	// matches nothing.
+	if _, fresh, _ := Pair(cfg); fresh == pinned {
+		t.Fatal("the certificate stays after unpair")
 	}
 }

@@ -34,9 +34,9 @@ The den app is another way into the same chat: the same session, models, and que
 den app pair
 ```
 
-`den app pair` publishes den's port, 4400, on this machine's Tailscale address only, so the app reaches den from anywhere in your tailnet and from nowhere else; `--address <ip>` picks another address of the machine instead. It prints a `den://` link with a new token to paste in the app's settings. den keeps only the token's hash, among its secrets, so the agent cannot read it, and every request without it is refused. Each link is for one device: run `den app pair` again for a phone and a laptop, and both stay in; `den app unpair` shuts every app out and closes the port.
+`den app pair` publishes den's port, 4400, on one address of this machine only: 127.0.0.1 by default, for the app on the same computer. `--address <ip>` picks another, such as a server's public address, its address in your home network, or its Tailscale address to reach den from anywhere in your tailnet; later pairings keep the address until you name another. It prints a `den://` link with a new token to paste in the app's settings. den keeps only the token's hash, among its secrets, so the agent cannot read it, and every request without it is refused. Each link is for one device: run `den app pair` again for a phone and a laptop, and both stay in; `den app unpair` shuts every app out and closes the port.
 
-Tailscale encrypts the connection. On an address outside it, such as your home network, the token and the chat travel unencrypted, so use one only on a network you trust.
+The app talks to den over TLS on every address. den makes its own certificate, so it needs no domain, and the link carries the certificate's fingerprint: the app trusts only that certificate, so nobody between them can read or change the chat. `den app unpair` makes a new certificate as well, so the old links stop working.
 
 ## Jobs
 
