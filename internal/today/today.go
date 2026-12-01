@@ -95,9 +95,9 @@ func Tasks(cfg config.Config) ([]Task, error) {
 var writing sync.Mutex
 
 // Check ticks the to-do at index, or with done false unticks it, when that
-// to-do still reads text, its time aside, and commits it when it can. A tick names its
-// to-do rather than the list's version, so ticks that overlap, from one
-// device or two, all land.
+// to-do still reads text, its time aside. The agent's next commit takes the
+// tick. A tick names its to-do rather than the list's version, so ticks that
+// overlap, from one device or two, all land.
 func Check(cfg config.Config, index int, text string, done bool) error {
 	writing.Lock()
 	defer writing.Unlock()
@@ -144,16 +144,7 @@ func Check(cfg config.Config, index int, text string, done bool) error {
 	} else if string(now) != string(data) {
 		return ErrChanged
 	}
-	if err := proc.WriteFile(cfg, filepath.Join(cfg.Space, File), []byte(changed), 0o644); err != nil {
-		return err
-	}
-
-	// The tick is saved once written; the agent's next commit takes it when
-	// this one fails.
-	if err := commit(cfg, "Tick a to-do in the app"); err != nil {
-		log.Printf("today: %v", err)
-	}
-	return nil
+	return proc.WriteFile(cfg, filepath.Join(cfg.Space, File), []byte(changed), 0o644)
 }
 
 // Clear drops the past day's ticked to-dos and those at a time, which were
