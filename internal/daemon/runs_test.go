@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/unsady/den/internal/config"
@@ -25,6 +26,7 @@ func TestJobRunsRoute(t *testing.T) {
 	ctx := context.Background()
 	for _, s := range []store.Session{
 		{ID: "run", Kind: store.KindJob, Job: "news"},
+		{ID: "tidy", Kind: store.KindJob, Job: tidyJob},
 		{ID: "chat", Kind: store.KindChat},
 	} {
 		if err := db.AddSession(ctx, s); err != nil {
@@ -36,17 +38,23 @@ func TestJobRunsRoute(t *testing.T) {
 	}
 
 	d := &daemon{ctx: ctx, cfg: cfg, db: db}
-	rec := httptest.NewRecorder()
-	d.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/sessions/runs", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("status %d: %s", rec.Code, rec.Body)
-	}
+	for path, want := range map[string][]string{
+		"/sessions/runs":     {"run", "tidy"},
+		"/sessions/runs?own": {"tidy"},
+	} {
+		rec := httptest.NewRecorder()
+		d.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", path, rec.Code, rec.Body)
+		}
 
-	var ids []string
-	if err := json.Unmarshal(rec.Body.Bytes(), &ids); err != nil {
-		t.Fatal(err)
-	}
-	if len(ids) != 1 || ids[0] != "run" {
-		t.Fatalf("job runs: %v", ids)
+		var ids []string
+		if err := json.Unmarshal(rec.Body.Bytes(), &ids); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(ids)
+		if !slices.Equal(ids, want) {
+			t.Errorf("%s: want %v, got %v", path, want, ids)
+		}
 	}
 }

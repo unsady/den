@@ -8,6 +8,7 @@ release notes.
 
 ### Changed
 
+- The nightly Tidy archives the agent's skills that no job uses and no session opened for 30 days, so they no longer take room in every conversation; a session that needs one moves it back. `den skills` shows when each skill was last used and which jobs name it.
 - The nightly Tidy moves a rule for one kind of task out of the memory's User section into that task's skill or note, and goes through every step before it reports nothing to do.
 - The agent keeps a rule for one kind of task, such as trip planning, in that task's skill instead of the memory every session loads, which keeps the User section for what holds everywhere.
 - The nightly Reflect reads the conversations as one digest instead of session by session, which takes several times fewer tokens. Runs of jobs you did not answer are left out, and a long chat shows only what is new since the last review. A long backlog comes in parts of about 50k tokens, each in a run of its own, so a review never overflows the model's context.
