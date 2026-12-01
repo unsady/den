@@ -8,7 +8,7 @@ release notes.
 
 ### Changed
 
-- den no longer clears Today at midnight or commits each tick: the agent drops the ticked items and past timed ones when it plans a new day, and first updates its notes on what they settled, so it no longer asks about an errand you already ticked off.
+- den no longer clears Today at midnight or commits each tick: the list stays as you and the agent leave it, so ticked items keep showing what is done until the agent clears them.
 - The agent can see which model it runs on, the main and second models, and the providers with `den about`, and find a model among every provider's with `den models <words>`, so it no longer guesses model names for `den map` or which model a job on the second slot uses.
 - The nightly Tidy archives the agent's skills that no job uses and no session opened for 30 days, so they no longer take room in every conversation; a session that needs one moves it back. `den skills` shows when each skill was last used and which jobs name it.
 - The nightly Tidy moves a rule for one kind of task out of the memory's User section into that task's skill or note, and goes through every step before it reports nothing to do.
