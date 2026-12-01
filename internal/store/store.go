@@ -183,6 +183,8 @@ var migrations = []string{
 		notice     TEXT NOT NULL DEFAULT '',
 		created    INTEGER NOT NULL
 	);`,
+
+	`ALTER TABLE sessions DROP COLUMN compacted;`,
 }
 
 func (s *Store) migrate(ctx context.Context) error {

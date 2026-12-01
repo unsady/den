@@ -746,45 +746,6 @@ func TestChatControls(t *testing.T) {
 	telegram.expectPrefix(t, "Today\nchat: 400 in, 28 out, 4 turns\n\nLast 7 days: 400 in, 28 out")
 }
 
-func TestCompactWhenIdle(t *testing.T) {
-	compactIdle, compactAbove = 200*time.Millisecond, 40_000
-	t.Cleanup(func() { compactIdle, compactAbove = 50*time.Minute, 60_000 })
-	cfg, telegram := startChat(t, nil)
-	os.WriteFile(filepath.Join(cfg.Space, "context-size"), []byte("50000"), 0o644)
-	catalogs := filepath.Join(filepath.Dir(filepath.Dir(cfg.Sessions)), "model-catalogs")
-	os.MkdirAll(catalogs, 0o755)
-	os.WriteFile(filepath.Join(catalogs, "p1.json"), []byte(`{"auto":{"limit":{"context":200000}}}`), 0o644)
-
-	// After the user goes quiet, den compacts the session once, silently.
-	telegram.message(42, "hello")
-	telegram.expect(t, "resume=none msg=hello lines=1")
-	compacted := filepath.Join(cfg.Space, "compacted")
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		data, _ := os.ReadFile(compacted)
-		if string(data) == "s1\n" {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("not compacted: %q", data)
-		}
-		time.Sleep(50 * time.Millisecond)
-	}
-	select {
-	case text := <-telegram.sent:
-		t.Fatalf("sent %q", text)
-	case <-time.After(400 * time.Millisecond):
-	}
-
-	// The next reply says so, once.
-	os.Remove(compacted)
-	telegram.message(42, "back")
-	telegram.expect(t, "🗜 While you were away, den compacted this session: 50k → 50k tokens.\n\nresume=s1 msg=back lines=1")
-	if _, err := os.Stat(compacted); err == nil {
-		t.Fatal("a user's turn compacted")
-	}
-}
-
 func TestCompactCommand(t *testing.T) {
 	cfg, telegram := startChat(t, nil)
 	os.WriteFile(filepath.Join(cfg.Space, "context-size"), []byte("50000"), 0o644)

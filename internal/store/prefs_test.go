@@ -190,10 +190,7 @@ func TestSettingsAndContext(t *testing.T) {
 	if err := s.SetContext(ctx, "a", 1200); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetCompacted(ctx, "a", 90000); err != nil {
-		t.Fatal(err)
-	}
-	if got, _ := s.Session(ctx, "a"); got.Context != 1200 || got.Compacted != 90000 {
+	if got, _ := s.Session(ctx, "a"); got.Context != 1200 {
 		t.Fatalf("session %+v", got)
 	}
 }
