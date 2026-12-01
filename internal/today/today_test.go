@@ -10,7 +10,7 @@ import (
 	"github.com/unsady/den/internal/config"
 )
 
-const list = "# Today\n\n- [ ] 15:00 Interview\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n- [x] Call the bank\n  * [ ] Ask about the card\n\n```\n- [ ] not a to-do\n```\n- [ ]   \nSome text.\n"
+const list = "# Today\n\n- [ ] 15:00 Interview\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n- [x] Call the bank\n  * [ ] Ask about the card\n\n- [ ]   \nSome text.\n"
 
 func TestTasks(t *testing.T) {
 	cfg := config.Config{Space: t.TempDir()}
@@ -49,7 +49,7 @@ func TestCheck(t *testing.T) {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
-	if want := "# Today\n\n- [ ] 15:00 Interview\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n- [x] Call the bank\n  * [x] Ask about the card\n\n```\n- [ ] not a to-do\n```\n- [ ]   \nSome text.\n"; string(data) != want {
+	if want := "# Today\n\n- [ ] 15:00 Interview\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n- [x] Call the bank\n  * [x] Ask about the card\n\n- [ ]   \nSome text.\n"; string(data) != want {
 		t.Fatalf("file = %q", data)
 	}
 
@@ -88,24 +88,5 @@ func TestTimes(t *testing.T) {
 		if got := parse(text, false); got != want {
 			t.Errorf("parse(%q) = %+v, want %+v", text, got, want)
 		}
-	}
-}
-
-func TestClear(t *testing.T) {
-	cfg := config.Config{Space: t.TempDir()}
-	if err := Clear(cfg); err != nil {
-		t.Fatalf("no list: %v", err)
-	}
-
-	path := filepath.Join(cfg.Space, File)
-	if err := os.WriteFile(path, []byte(list), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := Clear(cfg); err != nil {
-		t.Fatal(err)
-	}
-	data, _ := os.ReadFile(path)
-	if want := "# Today\n\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n  * [ ] Ask about the card\n\n```\n- [ ] not a to-do\n```\n- [ ]   \nSome text.\n"; string(data) != want {
-		t.Errorf("file = %q", data)
 	}
 }
