@@ -74,19 +74,24 @@ func sendCommand(cfg config.Config, args []string) error {
 			return err
 		}
 	}
-	if err := client.New(cfg).Do(http.MethodPost, "/send", req, nil); err != nil {
+	var answer daemon.SendReply
+	if err := client.New(cfg).Do(http.MethodPost, "/send", req, &answer); err != nil {
 		return err
 	}
-	fmt.Println(sent(data, req.Widget != nil))
+	fmt.Println(sent(data, req.Widget != nil, answer.Replaced, req.Name))
 	return nil
 }
 
-// sent says the file went, and reminds the agent, which reads it, that a
-// picture of a chart goes with its data: a recipe of its own may have
-// left the data out.
-func sent(data []byte, widget bool) string {
-	if widget || !strings.HasPrefix(http.DetectContentType(data), "image/") {
-		return "sent"
+// sent says the file went, and whether it took the place of one of the
+// same name, and reminds the agent, which reads it, that a picture of a
+// chart goes with its data: a recipe of its own may have left the data out.
+func sent(data []byte, widget, replaced bool, name string) string {
+	text := "sent"
+	if replaced {
+		text += fmt.Sprintf(". It replaced the %s you sent earlier this turn, so the user gets only this one; send a different file under another name", name)
 	}
-	return "sent. If it was a line or bar chart, send its data with --widget too next time, as the charts skill says, so the den app draws it."
+	if widget || !strings.HasPrefix(http.DetectContentType(data), "image/") {
+		return text
+	}
+	return text + ". If it was a line or bar chart, send its data with --widget too next time, as the charts skill says, so the den app draws it."
 }

@@ -18,6 +18,7 @@ release notes.
 
 - The nightly Reflect no longer marks conversations reviewed that it did not read: it marks only the part it was given, and a quick "nothing to save" no longer skips the days before it.
 - A message sent while the agent was answering an earlier one no longer swallows that answer: the agent's answer to the earlier message comes as a reply of its own, and the new message gets the next one.
+- A file the agent sends again during a turn, such as a fixed version of a document, replaces the earlier copy instead of arriving twice with the reply.
 
 ### Changed
 

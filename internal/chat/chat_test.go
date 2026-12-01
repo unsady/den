@@ -1591,22 +1591,28 @@ func TestSend(t *testing.T) {
 	}
 
 	// A turn of Telegram's sends its files after its reply, the pictures
-	// as one album, and the app has them in the reply.
+	// as one album, and the app has them in the reply. A file sent again
+	// under its name replaces the first.
 	telegram.message(42, "slow")
 	session := running()
-	for _, name := range []string{"a.png", "notes.pdf", "b.jpg"} {
-		if err := c.Send(context.Background(), session, upload(name)); err != nil {
-			t.Fatal(err)
+	for i, name := range []string{"notes.pdf", "a.png", "notes.pdf", "b.jpg"} {
+		if replaced, err := c.Send(context.Background(), session, upload(name)); err != nil || replaced != (i == 2) {
+			t.Fatalf("%s: replaced %v, %v", name, replaced, err)
 		}
+	}
+	fixed := upload("a.png")
+	fixed.Data = []byte("fixed")
+	if replaced, err := c.Send(context.Background(), session, fixed); err != nil || !replaced {
+		t.Fatalf("replaced %v, %v", replaced, err)
 	}
 	telegram.expect(t, "resume=none msg=slow lines=1")
 	telegram.expect(t, "📎 sendMediaGroup a.png b.jpg")
 	telegram.expect(t, "📎 sendDocument notes.pdf")
 	reply := next(events.Reply)
-	if len(reply.Files) != 3 || reply.Files[0].Name != "a.png" || reply.Files[1].Size != len("notes.pdf") {
+	if len(reply.Files) != 3 || reply.Files[0].Name != "notes.pdf" || reply.Files[1].Name != "a.png" || reply.Files[0].Size != len("notes.pdf") {
 		t.Fatalf("reply files %+v", reply.Files)
 	}
-	if data, err := os.ReadFile(c.Events.FilePath(reply.Session, reply.Files[0].File)); err != nil || string(data) != "a.png" {
+	if data, err := os.ReadFile(c.Events.FilePath(reply.Session, reply.Files[1].File)); err != nil || string(data) != "fixed" {
 		t.Fatalf("kept %q, %v", data, err)
 	}
 	next(events.Idle)
@@ -1614,7 +1620,7 @@ func TestSend(t *testing.T) {
 	// A turn of the app's sends them only there.
 	c.Post(context.Background(), "slow", "", nil)
 	session = running()
-	if err := c.Send(context.Background(), session, upload("c.png")); err != nil {
+	if _, err := c.Send(context.Background(), session, upload("c.png")); err != nil {
 		t.Fatal(err)
 	}
 	if e := next(events.Reply); len(e.Files) != 1 || e.Files[0].Name != "c.png" {
@@ -1635,7 +1641,7 @@ func TestSend(t *testing.T) {
 		_, runs := c.attached[started]
 		return string(data) == "slow" && runs
 	})
-	if err := c.Send(context.Background(), started, upload("d.png")); err != nil {
+	if _, err := c.Send(context.Background(), started, upload("d.png")); err != nil {
 		t.Fatal(err)
 	}
 	if e := next(events.Reply); e.Session != started || len(e.Files) != 1 || e.Files[0].Name != "d.png" {
@@ -1646,7 +1652,7 @@ func TestSend(t *testing.T) {
 
 	// A file that comes once the turn is over goes on its own, to the
 	// session and Telegram.
-	if err := c.Send(context.Background(), session, upload("late.png")); err != nil {
+	if _, err := c.Send(context.Background(), session, upload("late.png")); err != nil {
 		t.Fatal(err)
 	}
 	if e := next(events.File); len(e.Files) != 1 || e.Files[0].Name != "late.png" || e.Session != session {
@@ -1655,7 +1661,7 @@ func TestSend(t *testing.T) {
 	telegram.expect(t, "📎 sendPhoto late.png")
 
 	// One from a session the chat's agent does not run goes to Telegram.
-	if err := c.Send(context.Background(), "job", upload("job.pdf")); err != nil {
+	if _, err := c.Send(context.Background(), "job", upload("job.pdf")); err != nil {
 		t.Fatal(err)
 	}
 	telegram.expect(t, "📎 sendDocument job.pdf")
