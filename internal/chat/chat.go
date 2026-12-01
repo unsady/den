@@ -173,8 +173,8 @@ type Chat struct {
 	// life is Run's context, which ends when den stops; a /bg task runs
 	// under it whoever started it.
 	life context.Context
-	// ended says a turn on the chat's agent ended, from when the user's
-	// time away counts.
+	// ended says a turn on the chat's agent ended, for a /compact that
+	// waited for it.
 	ended chan struct{}
 	// titled are the sessions den asked a title for since it started.
 	titled map[string]bool

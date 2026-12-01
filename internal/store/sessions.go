@@ -42,10 +42,8 @@ type Session struct {
 	Title  string
 	Choice Choice
 	// Context is the session's size after its last turn, in tokens, 0 when
-	// unknown, and Compacted its size before den last compacted it, until
-	// the user hears of it.
-	Context   int
-	Compacted int
+	// unknown.
+	Context int
 	// Archived keeps the session out of the apps' feed and lists, until
 	// it is used again.
 	Archived bool
@@ -190,13 +188,6 @@ func (s *Store) SetContext(ctx context.Context, id string, tokens int) error {
 	return err
 }
 
-// SetCompacted records session id's size before den compacted it, or 0
-// once the user has heard of it.
-func (s *Store) SetCompacted(ctx context.Context, id string, before int) error {
-	_, err := s.db.ExecContext(ctx, `UPDATE sessions SET compacted = ? WHERE id = ?`, before, id)
-	return err
-}
-
 // Filter narrows Sessions.
 type Filter struct {
 	// Kinds keeps the sessions of these kinds, all when empty.
@@ -289,7 +280,7 @@ func (s *Store) DeleteSession(ctx context.Context, id string) error {
 	return err
 }
 
-const sessionColumns = `id, kind, COALESCE(parent_id, ''), COALESCE(job_id, ''), COALESCE(title, ''), provider, model, effort, context, compacted, archived, created, updated`
+const sessionColumns = `id, kind, COALESCE(parent_id, ''), COALESCE(job_id, ''), COALESCE(title, ''), provider, model, effort, context, archived, created, updated`
 
 type scanner interface{ Scan(dest ...any) error }
 
@@ -298,7 +289,7 @@ func scanSession(row scanner) (Session, error) {
 	var created, updated int64
 	err := row.Scan(&session.ID, &session.Kind, &session.Parent, &session.Job, &session.Title,
 		&session.Choice.Provider, &session.Choice.Model, &session.Choice.Effort,
-		&session.Context, &session.Compacted, &session.Archived, &created, &updated)
+		&session.Context, &session.Archived, &created, &updated)
 	session.Created, session.Updated = fromUnix(created), fromUnix(updated)
 	return session, err
 }

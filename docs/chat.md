@@ -22,8 +22,6 @@ Each message to the bot becomes a turn of the agent's current session, and the r
 
 When you reply to a message, the agent sees which one you mean. Photos, voice messages, and files you send are saved in the agent's `inbox/`; a photo also goes to a model that takes images, and a voice message comes with its transcript when [speech-to-text](voice.md) is set up. Telegram lets a bot download files up to 20 MB, and the agent sends files up to 50 MB.
 
-After you have been away for 50 minutes, den compacts a long session while the provider still has it cached, so the next turns start small and cost less. The first reply after it says so: `🗜 While you were away, den compacted this session: 120k → 9k tokens.`
-
 A chat session is an ordinary fx session: `den fx` opens the agent in your terminal, and `den fx session resume` continues a session there.
 
 ## App

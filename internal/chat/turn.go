@@ -4,7 +4,6 @@ import (
 	"context"
 	"crypto/rand"
 	"errors"
-	"fmt"
 	"log"
 	mathrand "math/rand/v2"
 	"net/http"
@@ -23,10 +22,8 @@ import (
 )
 
 // work starts a turn for each session that has messages waiting and no
-// turn running, so sessions do not wait for each other, and compacts the
-// chat's session once the user has been away for a while.
+// turn running, so sessions do not wait for each other.
 func (c *Chat) work(ctx context.Context) {
-	var idle <-chan time.Time
 	// later is set when /compact came while the chat's agent was busy.
 	later := false
 	for {
@@ -35,15 +32,9 @@ func (c *Chat) work(ctx context.Context) {
 			return
 		case <-c.wake:
 		case <-c.ended:
-			idle = time.After(compactIdle)
 			if later && !c.isStopping() {
 				later = false
 				c.background.Go(func() { c.squeezeNow(ctx) })
-			}
-		case <-idle:
-			idle = nil
-			if !c.isStopping() {
-				c.background.Go(func() { c.compact(ctx) })
 			}
 		case <-c.squeeze:
 			if c.isStopping() {
@@ -524,9 +515,8 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 	if err := c.touch(context.Background(), session); err != nil {
 		log.Printf("chat: touch %s: %v", session, err)
 	}
-	// A turn tells how big its session has grown, and the first reply
-	// after den compacted a session says so.
-	compacted := c.measure(session, started, reply.Error == "")
+	// A turn tells how big its session has grown.
+	c.measure(session, started)
 
 	log.Printf("chat: turn in %s", reply.Duration)
 	if reply.InputTokens > 0 || reply.OutputTokens > 0 {
@@ -567,7 +557,6 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 	if label := c.Label(session); label != "" {
 		text = label + "\n\n" + text
 	}
-	text = compacted + text
 	if !t.telegram {
 		return
 	}
@@ -624,30 +613,16 @@ func (c *Chat) replied(ctx context.Context, t chatTurn, text string) {
 	c.Sent(ids, t.session)
 }
 
-// measure records session's size after a turn that started then, and
-// returns the line that tells the user den compacted it while they were
-// away, once, after a turn that did not fail.
-func (c *Chat) measure(session string, started time.Time, ok bool) string {
-	ctx := context.Background()
+// measure records session's size after a turn that started then.
+func (c *Chat) measure(session string, started time.Time) {
 	size := sessions.ContextSize(c.cfg.Sessions, session, started)
-	if size > 0 {
-		if err := c.store.SetContext(ctx, session, size); err != nil {
-			log.Printf("chat: context of %s: %v", session, err)
-		}
-		c.Events.Publish(events.Event{Type: events.Context, Session: session, Context: size})
+	if size <= 0 {
+		return
 	}
-	s, err := c.store.Session(ctx, session)
-	if err != nil || s.Compacted == 0 || !ok {
-		return ""
+	if err := c.store.SetContext(context.Background(), session, size); err != nil {
+		log.Printf("chat: context of %s: %v", session, err)
 	}
-	if err := c.store.SetCompacted(ctx, session, 0); err != nil {
-		log.Printf("chat: compacted %s: %v", session, err)
-	}
-	line := "🗜 While you were away, den compacted this session"
-	if s.Context > 0 {
-		line += fmt.Sprintf(": %s → %s tokens", tokens(s.Compacted), tokens(s.Context))
-	}
-	return line + ".\n\n"
+	c.Events.Publish(events.Event{Type: events.Context, Session: session, Context: size})
 }
 
 // fxErrors say the errors fx names that the user can act on.

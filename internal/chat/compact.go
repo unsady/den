@@ -14,32 +14,6 @@ import (
 	"github.com/unsady/den/internal/store"
 )
 
-// A provider keeps a prompt's start cached for a while, often an hour, and
-// charges much less for the cached part. A long session the user comes back
-// to after that is read in full again on every turn, so den compacts it
-// while it is still cached: the summary costs little then, and every later
-// turn starts small.
-var (
-	// compactIdle is how long the user is away before den compacts.
-	compactIdle = 50 * time.Minute
-	// compactAbove is the smallest session worth compacting, in tokens:
-	// below it, reading the session again costs less than the details a
-	// summary loses.
-	compactAbove = 60_000
-)
-
-// compact compacts the chat's session when the user has been away and it
-// is long enough to be worth it.
-func (c *Chat) compact(ctx context.Context) {
-	session := c.cursor(store.Telegram)
-	if c.waiting() || c.agentBusy() || c.sizeOf(session) < compactAbove {
-		return
-	}
-	if _, err := c.squeezeSession(ctx, session, false); err != nil {
-		log.Printf("chat: compacting failed: %v", err)
-	}
-}
-
 // compactNow compacts the chat's session at the user's request, for
 // /compact, and says how it went.
 func (c *Chat) compactNow(ctx context.Context) string {
@@ -51,7 +25,7 @@ func (c *Chat) compactNow(ctx context.Context) string {
 	// It takes a while, so the chat shows den typing meanwhile.
 	done := make(chan struct{})
 	go c.showTyping(ctx, done)
-	out, err := c.squeezeSession(ctx, session, true)
+	out, err := c.squeezeSession(ctx, session)
 	close(done)
 	switch {
 	case err != nil:
@@ -77,7 +51,7 @@ func (c *Chat) Compact(ctx context.Context, session string) error {
 	}
 
 	c.background.Go(func() {
-		if _, err := c.squeezeSession(life, session, true); err != nil {
+		if _, err := c.squeezeSession(life, session); err != nil {
 			log.Printf("chat: compacting %s failed: %v", session, err)
 		}
 	})
@@ -89,20 +63,12 @@ var ErrUnknown = errors.New("no such session")
 
 // compacted records that fx compacted session, from used tokens to after,
 // and puts the mark in the session's feed. fx compacts a session in place,
-// under its id. Unless quiet, the session's next reply in Telegram says it.
-func (c *Chat) compacted(session string, used, after int, quiet bool) {
-	ctx := context.Background()
-	if err := c.store.SetContext(ctx, session, after); err != nil {
+// under its id.
+func (c *Chat) compacted(session string, used, after int) {
+	if err := c.store.SetContext(context.Background(), session, after); err != nil {
 		log.Printf("chat: compacted session %s: %v", session, err)
 	}
 	c.Events.Publish(events.Event{Type: events.Compacted, Session: session, Before: used, Context: after})
-
-	if quiet {
-		used = 0
-	}
-	if err := c.store.SetCompacted(ctx, session, used); err != nil {
-		log.Printf("chat: compacted session %s: %v", session, err)
-	}
 }
 
 // sizeOf is session's size after its last turn, in tokens, 0 when unknown.
@@ -118,10 +84,8 @@ func (c *Chat) sizeOf(session string) int {
 }
 
 // squeezeSession has fx compact session in place, on the session's model,
-// and returns what came of it. The app sees it start and end; the next
-// reply in Telegram tells the user, unless they asked for it, as quiet
-// says.
-func (c *Chat) squeezeSession(ctx context.Context, session string, quiet bool) (out acp.Compaction, err error) {
+// and returns what came of it. The app sees it start and end.
+func (c *Chat) squeezeSession(ctx context.Context, session string) (out acp.Compaction, err error) {
 	if session == "" {
 		return out, errors.New("no session")
 	}
@@ -182,7 +146,7 @@ func (c *Chat) squeezeSession(ctx context.Context, session string, quiet bool) (
 		return out, err
 	}
 	if out.Compacted {
-		c.compacted(session, out.Before, out.After, quiet)
+		c.compacted(session, out.Before, out.After)
 	}
 	log.Printf("chat: compacted session %s in %s: %d → %d tokens", session, time.Since(started).Round(time.Second), out.Before, out.After)
 	return out, nil
