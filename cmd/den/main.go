@@ -54,6 +54,10 @@ Usage:
   den stats [--since 24h] [--json]
                                 How each model provider answered: silence before the
                                 first token, stalls, speed, and failures
+  den about                     Where you run, this session's model, the main and
+                                second models, and the providers
+  den models [<words>...]       The models of every provider, as den map --model
+                                takes them; words keep those whose name has them all
   den service ls                The APIs den sends a token to, for den fetch --secret
   den service add [--header <name>] [--ask writes|deletes|never|always] [--about <text>] <name> <https-url>
                                 Add an API with its token on stdin (root only)
@@ -134,6 +138,10 @@ func run(args []string) error {
 		return serviceCommand(cfg, args[1:])
 	case "stats":
 		return statsCommand(cfg, args[1:])
+	case "about":
+		return aboutCommand(cfg, args[1:])
+	case "models":
+		return modelsCommand(cfg, args[1:])
 	case "login":
 		return loginCommand(cfg, args[1:])
 	case "connect":

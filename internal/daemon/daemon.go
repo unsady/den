@@ -840,6 +840,24 @@ func (d *daemon) routes() http.Handler {
 		reply(w, http.StatusOK, d.models.Calls(time.Now().Add(-since)))
 	})
 
+	mux.HandleFunc("GET /about", func(w http.ResponseWriter, r *http.Request) {
+		a, err := d.chat.About(r.Context(), r.URL.Query().Get("session"))
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		reply(w, http.StatusOK, a)
+	})
+
+	mux.HandleFunc("GET /models", func(w http.ResponseWriter, r *http.Request) {
+		list, err := d.chat.Offered(r.Context())
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		reply(w, http.StatusOK, list)
+	})
+
 	mux.HandleFunc("GET /services", func(w http.ResponseWriter, r *http.Request) {
 		list, err := fetch.LoadCustom(d.cfg)
 		if err != nil {

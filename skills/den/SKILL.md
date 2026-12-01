@@ -38,7 +38,7 @@ Every job, a reminder too, needs both:
 
 Schedules: `in 30m` or `in 2h` (once), `2026-11-10 09:00` (once, local time), `every 2h`, a cron expression such as `0 9 * * 1-5`, or `@daily`.
 
-A job runs on the chat's main model, or on the second model the user chose in `/model` with `--slot second` or `den job slot morning-brief second`. Which model is second, faster or stronger, is the user's choice: when they ask for a job on another model, use the second slot and tell them which model it is now, as `/status` shows. Without a second model, a job on it runs on the main one.
+A job runs on the chat's main model, or on the second model the user chose in `/model` with `--slot second` or `den job slot morning-brief second`. Which model is second, faster or stronger, is the user's choice: when they ask for a job on another model, use the second slot and tell them which model it is now, as `den about` shows. Without a second model, a job on it runs on the main one.
 
 Write the prompt so it stands on its own. The job will not see this conversation, so name the files, the facts, and what to send. For a reminder, the prompt can simply say what to remind the user of.
 
