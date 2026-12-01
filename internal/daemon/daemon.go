@@ -947,16 +947,21 @@ func (d *daemon) routes() http.Handler {
 		reply(w, http.StatusOK, runs)
 	})
 
-	// The sessions of job runs, for the nightly review to leave out.
+	// The sessions of job runs, for the nightly review to leave out; with
+	// ?own, only the runs of den's own jobs, whose reads of skills are
+	// upkeep, not use.
 	mux.HandleFunc("GET /sessions/runs", func(w http.ResponseWriter, r *http.Request) {
-		runs, err := d.jobRuns(r.Context())
+		runs, err := d.db.Sessions(r.Context(), store.Filter{Kinds: []store.Kind{store.KindJob}, Shelf: store.Everywhere})
 		if err != nil {
 			fail(w, http.StatusInternalServerError, err)
 			return
 		}
 		ids := make([]string, 0, len(runs))
-		for id := range runs {
-			ids = append(ids, id)
+		for _, run := range runs {
+			if r.URL.Query().Has("own") && !own(jobs.Job{Name: run.Job}) {
+				continue
+			}
+			ids = append(ids, run.ID)
 		}
 		reply(w, http.StatusOK, ids)
 	})

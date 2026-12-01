@@ -32,12 +32,23 @@ func skillsCommand(cfg config.Config, args []string) error {
 		return errors.New("skills takes no arguments")
 	}
 
+	c := client.New(cfg)
 	var list []jobs.Job
-	if err := client.New(cfg).Do(http.MethodGet, "/jobs", nil, &list); err != nil {
+	if err := c.Do(http.MethodGet, "/jobs", nil, &list); err != nil {
 		return err
 	}
 
-	used, err := sessions.SkillsUsed(cfg.Sessions)
+	// den's own jobs read skills to keep them, which is no use of them.
+	var upkeep []string
+	if err := c.Do(http.MethodGet, "/sessions/runs?own", nil, &upkeep); err != nil {
+		return err
+	}
+	skip := make(map[string]bool, len(upkeep))
+	for _, id := range upkeep {
+		skip[id] = true
+	}
+
+	used, err := sessions.SkillsUsed(cfg.Sessions, skip)
 	if err != nil {
 		return err
 	}
