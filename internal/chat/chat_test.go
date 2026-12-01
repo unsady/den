@@ -2055,3 +2055,41 @@ func TestMemoryNote(t *testing.T) {
 		t.Errorf("lines without a seen change = %+v", note)
 	}
 }
+
+// TestAbout tells a session the model it runs on, which takes the chat's
+// main model, and the second model once there is one.
+func TestAbout(t *testing.T) {
+	ctx := context.Background()
+	_, telegram, c := startChatWith(t, nil)
+	telegram.message(42, "hello")
+	telegram.expect(t, "resume=none msg=hello lines=1")
+	session := c.cursor(store.Telegram)
+
+	a, err := c.About(ctx, session)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Kind != "chat" || a.Model == nil || a.Model.Model != a.Main.Model || a.Main.Model == "" || a.Second != nil {
+		t.Fatalf("about %+v", a)
+	}
+
+	// A job runs on its own choice, a chat on the main model whatever it
+	// keeps.
+	seed(t, c, store.Session{ID: "job1", Kind: store.KindJob, Choice: store.Choice{Provider: "p2", Model: "m"}},
+		store.Session{ID: "chat1", Kind: store.KindChat, Choice: store.Choice{Provider: "p2", Model: "m"}})
+	if a, _ := c.About(ctx, "job1"); a.Kind != "job" || a.Model == nil || a.Model.Provider != "p2" || a.Model.Model != "m" {
+		t.Fatalf("job %+v", a.Model)
+	}
+	if a, _ := c.About(ctx, "chat1"); a.Model == nil || a.Model.Provider != a.Main.Provider || a.Model.Model != a.Main.Model {
+		t.Fatalf("chat %+v", a.Model)
+	}
+
+	c.setSecond(&runner.Choice{Provider: "opencode-go", Model: "glm-5.3", Effort: "high"})
+	a, err = c.About(ctx, "unknown")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Model != nil || a.Second == nil || a.Second.Provider != "opencode-go" || a.Second.Effort != "high" {
+		t.Fatalf("about %+v", a)
+	}
+}

@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/unsady/den/internal/events"
@@ -276,6 +278,79 @@ func (c *Chat) Models(ctx context.Context, provider string) ([]Model, error) {
 		list = append(list, c.describe(provider, id, ""))
 	}
 	return list, nil
+}
+
+// About is what den about tells the agent of the models it can use.
+type About struct {
+	// Kind is the asking session's kind, chat, bg, or job, and Model the
+	// model it runs on; both are empty when den does not know the session.
+	Kind  string `json:"kind,omitempty"`
+	Model *Model `json:"model,omitempty"`
+	Main  Model  `json:"main"`
+	// Second is the model of the jobs set to it, nil without one.
+	Second    *Model   `json:"second,omitempty"`
+	Providers []string `json:"providers"`
+}
+
+// About reads the chat's models and the one session runs on.
+func (c *Chat) About(ctx context.Context, session string) (About, error) {
+	setup, provider, model, err := c.current(ctx)
+	if err != nil {
+		return About{}, err
+	}
+
+	c.mu.Lock()
+	main, second := c.mainModel(), c.second()
+	c.mu.Unlock()
+
+	a := About{Main: c.describe(provider, model, main.Effort), Providers: setup.Providers}
+	if second != nil {
+		m := c.describe(second.Provider, second.Model, second.Effort)
+		a.Second = &m
+	}
+
+	// The model the session's turns run on, by the rule they use.
+	if s, err := c.store.Session(ctx, session); err == nil {
+		choice, err := c.choiceOf(session)
+		if err != nil {
+			return About{}, err
+		}
+		m := a.Main
+		if choice != main {
+			m = c.describe(cmp.Or(choice.Provider, provider), choice.Model, choice.Effort)
+			if choice.Provider == "" && choice.Model == "" {
+				m = c.describe(provider, model, choice.Effort)
+			}
+		}
+		a.Kind, a.Model = string(s.Kind), &m
+	}
+	return a, nil
+}
+
+// Offered lists the models of every provider fx is set up for, asking
+// fx about them at once. A provider fx cannot list is left out.
+func (c *Chat) Offered(ctx context.Context) ([]Model, error) {
+	setup, err := runner.Status(ctx, c.cfg, "")
+	if err != nil {
+		return nil, err
+	}
+
+	lists := make([][]Model, len(setup.Providers))
+	var wg sync.WaitGroup
+	for i, provider := range setup.Providers {
+		wg.Go(func() {
+			ids, err := runner.Offered(ctx, c.cfg, provider)
+			if err != nil {
+				log.Printf("chat: models of %s: %v", provider, err)
+				return
+			}
+			for _, id := range ids {
+				lists[i] = append(lists[i], c.describe(provider, id, ""))
+			}
+		})
+	}
+	wg.Wait()
+	return slices.Concat(lists...), nil
 }
 
 // ChooseModel, ChooseEffort, ChooseSecond, and ChooseSecondEffort change
