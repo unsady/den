@@ -8,6 +8,7 @@ release notes.
 
 ### Changed
 
+- The nightly Tidy no longer hunts for logs and reports in the agent's notes, and the agent keeps one when you ask for it, such as a diary or a workout log.
 - den no longer compacts the Telegram session on its own after you have been away: a session is compacted only when you ask, with /compact or in the app.
 - den no longer clears Today at midnight or commits each tick: the list stays as you and the agent leave it, so ticked items keep showing what is done until the agent clears them.
 - The agent can see which model it runs on, the main and second models, and the providers with `den about`, and find a model among every provider's with `den models <words>`, so it no longer guesses model names for `den map` or which model a job on the second slot uses.
