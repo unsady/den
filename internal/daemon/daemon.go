@@ -816,6 +816,13 @@ type SendRequest struct {
 	Widget json.RawMessage `json:"widget,omitempty"`
 }
 
+// SendReply answers POST /send. Replaced says the file took the place of
+// one of the same name that waited for the turn's reply.
+type SendReply struct {
+	Sent     bool `json:"sent"`
+	Replaced bool `json:"replaced,omitempty"`
+}
+
 // CheckSource accepts an empty source or an http(s) link, the only kind
 // the apps and Telegram open.
 func CheckSource(source string) error {
@@ -1042,7 +1049,8 @@ func (d *daemon) routes() http.Handler {
 		ctx, cancel := context.WithTimeout(d.ctx, 5*time.Minute)
 		defer cancel()
 		upload := chat.Upload{Upload: notify.Upload{Name: filepath.Base(req.Name), Data: req.Data, Caption: req.Caption, Source: req.Source}, Widget: req.Widget}
-		if err := d.chat.Send(ctx, req.Session, upload); errors.Is(err, notify.ErrNotConfigured) {
+		replaced, err := d.chat.Send(ctx, req.Session, upload)
+		if errors.Is(err, notify.ErrNotConfigured) {
 			fail(w, http.StatusServiceUnavailable, err)
 			return
 		} else if err != nil {
@@ -1050,7 +1058,7 @@ func (d *daemon) routes() http.Handler {
 			return
 		}
 
-		reply(w, http.StatusOK, map[string]bool{"sent": true})
+		reply(w, http.StatusOK, SendReply{Sent: true, Replaced: replaced})
 	})
 
 	mux.HandleFunc("GET /search", func(w http.ResponseWriter, r *http.Request) {

@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"log"
+	"slices"
 
 	"github.com/unsady/den/internal/events"
 	"github.com/unsady/den/internal/notify"
@@ -22,14 +23,21 @@ type Upload struct {
 
 // Send sends the user a file the agent in session sent. While a turn of
 // the chat's runs there, on its agent or one of its own, the file waits
-// for its reply, so they arrive together. Otherwise it goes now, to
+// for its reply, so they arrive together, and a file of the same name
+// replaces the one waiting, since the agent sent a fixed version the user
+// has not seen the first of; replaced says so. Otherwise it goes now, to
 // Telegram and the session.
-func (c *Chat) Send(ctx context.Context, session string, f Upload) error {
+func (c *Chat) Send(ctx context.Context, session string, f Upload) (replaced bool, err error) {
 	c.mu.Lock()
 	if files, ok := c.attached[session]; ok {
-		c.attached[session] = append(files, f)
+		i := slices.IndexFunc(files, func(w Upload) bool { return w.Name == f.Name })
+		if i >= 0 {
+			files[i] = f
+		} else {
+			c.attached[session] = append(files, f)
+		}
 		c.mu.Unlock()
-		return nil
+		return i >= 0, nil
 	}
 	c.mu.Unlock()
 
@@ -39,11 +47,11 @@ func (c *Chat) Send(ctx context.Context, session string, f Upload) error {
 
 	telegram, err := notify.Load(c.cfg)
 	if err != nil {
-		return err
+		return false, err
 	}
 	ids, err := telegram.SendFiles(ctx, []notify.Upload{f.Upload})
 	c.Sent(ids, session)
-	return err
+	return false, err
 }
 
 // keep saves files with session for the app, and returns what a message
