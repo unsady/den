@@ -3,7 +3,6 @@ package today
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,7 +10,7 @@ import (
 	"github.com/unsady/den/internal/config"
 )
 
-const list = "# Today\n\n- [ ] 15:00 Interview\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n- [x] Call the bank\n  * [ ] Ask about the card\n\n```\n- [ ] not a to-do\n```\n- [ ]   \nSome text.\n"
+const list = "# Today\n\n- [ ] 15:00 Interview\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n- [x] Call the bank\n  * [ ] Ask about the card\n\n- [ ]   \nSome text.\n"
 
 func TestTasks(t *testing.T) {
 	cfg := config.Config{Space: t.TempDir()}
@@ -39,39 +38,19 @@ func TestTasks(t *testing.T) {
 }
 
 func TestCheck(t *testing.T) {
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("no git")
-	}
 	space := t.TempDir()
-	git := func(args ...string) string {
-		cmd := exec.Command("git", args...)
-		cmd.Dir = space
-		out, err := cmd.CombinedOutput()
-		if err != nil {
-			t.Fatalf("git %v: %v: %s", args, err, out)
-		}
-		return string(out)
-	}
-	git("init", "-q", "-b", "main")
-	git("config", "user.name", "den")
-	git("config", "user.email", "den@localhost")
 	path := filepath.Join(space, File)
 	if err := os.WriteFile(path, []byte(list), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	git("add", "-A")
-	git("commit", "-q", "-m", "Plan the day")
 	cfg := config.Config{Space: space}
 
 	if err := Check(cfg, 4, "Ask about the card", true); err != nil {
 		t.Fatal(err)
 	}
 	data, _ := os.ReadFile(path)
-	if want := "# Today\n\n- [ ] 15:00 Interview\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n- [x] Call the bank\n  * [x] Ask about the card\n\n```\n- [ ] not a to-do\n```\n- [ ]   \nSome text.\n"; string(data) != want {
+	if want := "# Today\n\n- [ ] 15:00 Interview\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n- [x] Call the bank\n  * [x] Ask about the card\n\n- [ ]   \nSome text.\n"; string(data) != want {
 		t.Fatalf("file = %q", data)
-	}
-	if got := git("log", "-1", "--name-only", "--format=%s"); got != "Tick a to-do in the app\n\ntoday.md\n" {
-		t.Errorf("commit = %q", got)
 	}
 
 	// The agent moved the to-dos: the app's index no longer finds its text.
@@ -109,24 +88,5 @@ func TestTimes(t *testing.T) {
 		if got := parse(text, false); got != want {
 			t.Errorf("parse(%q) = %+v, want %+v", text, got, want)
 		}
-	}
-}
-
-func TestClear(t *testing.T) {
-	cfg := config.Config{Space: t.TempDir()}
-	if err := Clear(cfg); err != nil {
-		t.Fatalf("no list: %v", err)
-	}
-
-	path := filepath.Join(cfg.Space, File)
-	if err := os.WriteFile(path, []byte(list), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := Clear(cfg); err != nil {
-		t.Fatal(err)
-	}
-	data, _ := os.ReadFile(path)
-	if want := "# Today\n\n- [ ] 25:00 Not a time\n- [ ] Buy oat milk\n  * [ ] Ask about the card\n\n```\n- [ ] not a to-do\n```\n- [ ]   \nSome text.\n"; string(data) != want {
-		t.Errorf("file = %q", data)
 	}
 }

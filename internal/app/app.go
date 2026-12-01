@@ -578,12 +578,12 @@ func (s *Server) Handler() http.Handler {
 	})
 
 	mux.HandleFunc("GET /today", func(w http.ResponseWriter, r *http.Request) {
-		day, err := today.Read(s.cfg, time.Now())
+		tasks, err := today.Tasks(s.cfg)
 		if err != nil {
 			fail(w, http.StatusInternalServerError, err)
 			return
 		}
-		reply(w, day)
+		reply(w, map[string]any{"tasks": tasks})
 	})
 
 	// Ticks the to-do at its index in the list, or unticks it, while it

@@ -1,19 +1,15 @@
 // Package today keeps the user's day for the app's Today view: the to-dos
 // the agent writes in the space's today.md, some at a time of the day,
-// which the user ticks off in the app.
+// which the user ticks off in the app. The agent clears the list itself.
 package today
 
 import (
-	"context"
 	"errors"
-	"fmt"
-	"log"
 	"os"
 	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
-	"time"
 
 	"github.com/unsady/den/internal/config"
 	"github.com/unsady/den/internal/proc"
@@ -26,13 +22,6 @@ const File = "today.md"
 // agent changed the list since the app read it.
 var ErrChanged = errors.New("the list changed since it was read")
 
-// Day is what the app's Today view shows.
-type Day struct {
-	// Date is the day's date, such as 2026-11-23.
-	Date  string `json:"date"`
-	Tasks []Task `json:"tasks"`
-}
-
 // Task is a to-do of the list.
 type Task struct {
 	// Time is when in the day it is, such as 15:00 or 15:00–16:00, for an
@@ -40,15 +29,6 @@ type Task struct {
 	Time string `json:"time,omitempty"`
 	Text string `json:"text"`
 	Done bool   `json:"done"`
-}
-
-// Read reads the day of now.
-func Read(cfg config.Config, now time.Time) (Day, error) {
-	tasks, err := Tasks(cfg)
-	if err != nil {
-		return Day{}, err
-	}
-	return Day{Date: now.Format(time.DateOnly), Tasks: tasks}, nil
 }
 
 // task matches a to-do line: a list item that starts with a checkbox.
@@ -83,7 +63,7 @@ func Tasks(cfg config.Config) ([]Task, error) {
 	}
 
 	tasks := []Task{}
-	for _, line := range lines(string(data)) {
+	for _, line := range strings.Split(string(data), "\n") {
 		if m := task.FindStringSubmatch(line); m != nil && strings.TrimSpace(m[4]) != "" {
 			tasks = append(tasks, parse(m[4], m[2] != " "))
 		}
@@ -95,9 +75,9 @@ func Tasks(cfg config.Config) ([]Task, error) {
 var writing sync.Mutex
 
 // Check ticks the to-do at index, or with done false unticks it, when that
-// to-do still reads text, its time aside, and commits it when it can. A tick names its
-// to-do rather than the list's version, so ticks that overlap, from one
-// device or two, all land.
+// to-do still reads text, its time aside. The agent's next commit takes the
+// tick. A tick names its to-do rather than the list's version, so ticks that
+// overlap, from one device or two, all land.
 func Check(cfg config.Config, index int, text string, done bool) error {
 	writing.Lock()
 	defer writing.Unlock()
@@ -109,7 +89,7 @@ func Check(cfg config.Config, index int, text string, done bool) error {
 
 	all := strings.Split(string(data), "\n")
 	n, at := 0, -1
-	for i, line := range lines(string(data)) {
+	for i, line := range all {
 		m := task.FindStringSubmatch(line)
 		if m == nil || strings.TrimSpace(m[4]) == "" {
 			continue
@@ -144,69 +124,7 @@ func Check(cfg config.Config, index int, text string, done bool) error {
 	} else if string(now) != string(data) {
 		return ErrChanged
 	}
-	if err := proc.WriteFile(cfg, filepath.Join(cfg.Space, File), []byte(changed), 0o644); err != nil {
-		return err
-	}
-
-	// The tick is saved once written; the agent's next commit takes it when
-	// this one fails.
-	if err := commit(cfg, "Tick a to-do in the app"); err != nil {
-		log.Printf("today: %v", err)
-	}
-	return nil
-}
-
-// Clear drops the past day's ticked to-dos and those at a time, which were
-// that day's, and commits the list when it can. The other open to-dos stay
-// for the new day.
-func Clear(cfg config.Config) error {
-	writing.Lock()
-	defer writing.Unlock()
-
-	data, err := read(cfg)
-	if err != nil || data == nil {
-		return err
-	}
-
-	all := strings.Split(string(data), "\n")
-	var kept []string
-	for i, line := range lines(string(data)) {
-		if m := task.FindStringSubmatch(line); m != nil {
-			if t := parse(m[4], m[2] != " "); t.Done || t.Time != "" {
-				continue
-			}
-		}
-		kept = append(kept, all[i])
-	}
-	if len(kept) == len(all) {
-		return nil
-	}
-	if err := proc.WriteFile(cfg, filepath.Join(cfg.Space, File), []byte(strings.Join(kept, "\n")), 0o644); err != nil {
-		return err
-	}
-	if err := commit(cfg, "Clear the past day's to-dos"); err != nil {
-		log.Printf("today: %v", err)
-	}
-	return nil
-}
-
-// lines are the file's lines, with those inside code blocks blanked, so an
-// example there is no to-do. Their indexes match the file's.
-func lines(text string) []string {
-	all := strings.Split(text, "\n")
-	out := make([]string, len(all))
-	fenced := false
-	for i, line := range all {
-		trimmed := strings.TrimSpace(line)
-		if strings.HasPrefix(trimmed, "```") || strings.HasPrefix(trimmed, "~~~") {
-			fenced = !fenced
-			continue
-		}
-		if !fenced {
-			out[i] = line
-		}
-	}
-	return out
+	return proc.WriteFile(cfg, filepath.Join(cfg.Space, File), []byte(changed), 0o644)
 }
 
 func read(cfg config.Config) ([]byte, error) {
@@ -217,21 +135,4 @@ func read(cfg config.Config) ([]byte, error) {
 		return nil, nil
 	}
 	return proc.ReadFile(cfg, path)
-}
-
-// commit commits the file alone, so what else the agent has changed in the
-// space stays for its own commit.
-func commit(cfg config.Config, message string) error {
-	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
-	defer cancel()
-
-	script := `cd "$1" && git add -- "$2" && { git diff --cached --quiet -- "$2" || git commit -q -m "$3" -- "$2"; }`
-	cmd, err := proc.Command(ctx, cfg, "/bin/sh", "-c", script, "commit", cfg.Space, File, message)
-	if err != nil {
-		return err
-	}
-	if out, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("committing the list: %w: %s", err, strings.TrimSpace(string(out)))
-	}
-	return nil
 }
