@@ -19,7 +19,7 @@ func TestSkillsUsed(t *testing.T) {
 	write(t, filepath.Join(dir, "b", "log.jsonl"), `{"kind":"item","type":"tool_call","ts":3000,"data":{"tool_name":"write_file","arguments_json":"{\"path\":\".fx/skills/trip-planning/SKILL.md\",\"content\":\"`+long+`\"}"}}
 {"kind":"item","type":"tool_call","ts":500,"data":{"tool_name":"read_file","arguments_json":"{\"path\":\".fx/skills/lamp-shopping/SKILL.md\"}"}}
 {"kind":"item","type":"tool_call","ts":4000,"data":{"tool_name":"read_file","arguments_json":"{\"path\":\"/home/agent/.agents/skills/web/SKILL.md\"}"}}
-{"kind":"item","type":"tool_call","ts":5000,"data":{"tool_name":"skill","arguments_json":"{\"location\": \"skill:e070abc5ce751f0a:0/news\"}"}}
+{"kind":"item","type":"tool_call","ts":5000,"data":{"tool_name":"skill","arguments_json":"{\"location\": \"skill:0123456789abcdef:0/news\"}"}}
 {"kind":"item","type":"tool_call","ts":6000,"data":{"tool_name":"shell","arguments_json":"{\"command\":\"git mv .fx/skills-archive/garden .fx/skills/garden\"}"}}`)
 	// den's upkeep reads skills without using them.
 	write(t, filepath.Join(dir, "tidy", "log.jsonl"), `{"kind":"item","type":"tool_call","ts":7000,"data":{"tool_name":"read_file","arguments_json":"{\"path\":\".fx/skills/lamp-shopping/SKILL.md\"}"}}`)
