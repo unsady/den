@@ -1,6 +1,6 @@
 ---
 name: tidy
-description: Keep the space easy to search: fold logs and reports in notes/ into topic notes, stop the jobs that write them, shorten long skills, and keep each note's description. Use when a den job asks you to tidy.
+description: Keep the space easy to search: fold logs and reports in notes/ into topic notes, stop the jobs that write them, shorten long skills, archive unused ones, and keep each note's description. Use when a den job asks you to tidy.
 ---
 
 # tidy
@@ -40,19 +40,21 @@ You keep `~/space` easy to find things in. An empty result is fine, but only aft
 
 5. Check the User section of `AGENTS.md`: it holds who the user is and the rules for every conversation. Move each rule for one kind of task to that task's skill, or to its note when there is no skill, with the user's words and the date, and delete it from User.
 
-6. Commit only the paths you changed, since other sessions may have work in progress here, then stamp:
+6. Archive skills nobody uses: `den skills` shows how many days ago a session last opened or changed each of your skills, and which jobs name it. Move each skill no job names and unused for over 30 days with `git mv .fx/skills/<name> .fx/skills-archive/<name>`. An archived skill stays out of every conversation's list of skills, and a session that needs it moves it back.
+
+7. Commit only the paths you changed, since other sessions may have work in progress here, then stamp:
 
    ```bash
    git add -- <paths> && git commit -m "tidy: <what changed>"
    touch .tidy-stamp
    ```
 
-7. Reply with one to three short lines on what changed, such as "Folded the news-daily reports into notes/news.md; the job no longer writes them." Write them in the language the user writes to you in. If nothing changed, send nothing.
+8. Reply with one to three short lines on what changed, such as "Folded the news-daily reports into notes/news.md; the job no longer writes them." Write them in the language the user writes to you in. If nothing changed, send nothing.
 
 ## Do not
 
 - Change what a note says beyond merging and removing logs: facts and the user's decisions stay.
-- Delete data a job reads, such as a database or a script, or anything outside `notes/`, `.fx/skills/`, and the User section.
+- Delete data a job reads, such as a database or a script, or anything outside `notes/`, `.fx/skills/`, `.fx/skills-archive/`, and the User section.
 - Change a job's schedule, slot, or what it does.
 
 ## Local findings

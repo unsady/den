@@ -47,6 +47,8 @@ Usage:
   den sessions archive | unarchive <id>...
                                 Hide sessions from the apps' feed, or show them
                                 again; a new message shows one again too
+  den skills                    Your own skills: days since a session last opened
+                                or changed each one, and the jobs that name it
   den secret set <name> | ls | rm <name>
                                 Keep a secret, read from stdin (root only)
   den stats [--since 24h] [--json]
@@ -124,6 +126,8 @@ func run(args []string) error {
 		return mapCommand(cfg, args[1:])
 	case "sessions":
 		return sessionsCommand(cfg, args[1:])
+	case "skills":
+		return skillsCommand(cfg, args[1:])
 	case "secret", "secrets":
 		return secretCommand(cfg, args[1:])
 	case "service", "services":
