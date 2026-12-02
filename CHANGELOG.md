@@ -8,6 +8,7 @@ release notes.
 
 ### Changed
 
+- The apps show "Memory updated" for a chat or background turn that noted what it remembered without a word to say, as a line of its own in the feed.
 - The apps show the date and time a notification came, such as a job's result, under its first message.
 - The nightly Tidy no longer hunts for logs and reports in the agent's notes, and the agent keeps one when you ask for it, such as a diary or a workout log.
 - den no longer compacts the Telegram session on its own after you have been away: a session is compacted only when you ask, with /compact or in the app.

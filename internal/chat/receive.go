@@ -281,6 +281,10 @@ func (c *Chat) steeredTurn(key string, reply runner.Reply) {
 	// before it, and goes by the agent's lines alone.
 	note := MemoryNote(false, c.Remembered(reply.SessionID, st.at))
 	if !spoken(&reply) {
+		// Only the apps show that the turn changed the memory.
+		if note != nil && len(note.Lines) > 0 {
+			c.Events.Publish(events.Event{Type: events.Reply, Session: reply.SessionID, Memory: note})
+		}
 		return
 	}
 	c.Events.Publish(events.Event{Type: events.Reply, Session: reply.SessionID, Text: answer(reply, true), Failed: reply.Error != "", Memory: note})

@@ -102,6 +102,12 @@ func fakeACP(args []string) {
 			}
 		case strings.HasPrefix(first, "[den: quiet"), strings.HasPrefix(first, "nothing"):
 			reply = "SILENT"
+		case strings.HasPrefix(first, "noted quietly"):
+			// A step, then time for the test to note a line in the agent's
+			// memory.
+			tool("Reading", "path", "a.txt")
+			wait(time.Second)
+			reply = "SILENT"
 		case strings.HasPrefix(first, "status"):
 			// A reply with SILENT under its text.
 			reply = "Archived it.\nSILENT"
