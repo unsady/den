@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Fixed
+
+- A question about an email shows every part the recipient gets: each text, and an attachment that has no name.
+
 ### Changed
 
 - The apps show "Memory updated" for a chat or background turn that noted what it remembered without a word to say, as a line of its own in the feed.
