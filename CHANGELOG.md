@@ -8,6 +8,7 @@ release notes.
 
 ### Changed
 
+- The apps show the date and time a notification came, such as a job's result, under its first message.
 - The nightly Tidy no longer hunts for logs and reports in the agent's notes, and the agent keeps one when you ask for it, such as a diary or a workout log.
 - den no longer compacts the Telegram session on its own after you have been away: a session is compacted only when you ask, with /compact or in the app.
 - den no longer clears Today at midnight or commits each tick: the list stays as you and the agent leave it, so ticked items keep showing what is done until the agent clears them.
