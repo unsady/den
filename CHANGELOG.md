@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Fixed
+
+- A question about an email shows every part the recipient gets: each text, and an attachment that has no name.
+
 ### Changed
 
 - The apps show the date and time a notification came, such as a job's result, under its first message.

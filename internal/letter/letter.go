@@ -92,7 +92,7 @@ func Recipient(raw []byte) string {
 	return strings.ToLower(all[0].Address)
 }
 
-// texts are a message's first plain and first HTML text.
+// texts are a message's plain and HTML texts.
 type texts struct{ plain, html string }
 
 // show gives the plain text, and the HTML's text too when it says
@@ -134,8 +134,14 @@ func htmlText(markup string) string {
 
 func squash(text string) string { return strings.Join(strings.Fields(text), " ") }
 
-// part returns a message part's first plain and HTML texts and the names
-// of its attachments.
+// part returns a message part's plain and HTML texts and the names of its
+// attachments. Of alternatives, which say the same, and of the parts of a
+// related whole, whose first is its body, it takes the first text of each
+// kind. The parts of a mixed message the recipient reads one after
+// another, so it takes the text of each. A file the recipient gets is an
+// attachment even without a name; the other renderings of an alternative,
+// such as an invite's calendar, and the images a related body shows are
+// not.
 func part(contentType, encoding string, body io.Reader) (texts, []string) {
 	media, params, err := mime.ParseMediaType(contentType)
 	if err != nil {
@@ -151,23 +157,44 @@ func part(contentType, encoding string, body io.Reader) (texts, []string) {
 			if err != nil {
 				break
 			}
-			if name := p.FileName(); name != "" {
+
+			kind, kindParams, _ := mime.ParseMediaType(p.Header.Get("Content-Type"))
+			disposition, _, _ := mime.ParseMediaType(p.Header.Get("Content-Disposition"))
+			name := p.FileName()
+			if name == "" {
+				name = kindParams["name"]
+			}
+			if name != "" || disposition == "attachment" {
+				if name == "" {
+					name = "unnamed " + kind
+				}
 				attachments = append(attachments, name)
 				continue
 			}
+
+			leaf := !strings.HasPrefix(kind, "multipart/") && kind != "text/plain" && kind != "text/html"
+			if leaf && (media == "multipart/alternative" || media == "multipart/related" && p.Header.Get("Content-ID") != "") {
+				continue
+			}
 			t, more := part(p.Header.Get("Content-Type"), p.Header.Get("Content-Transfer-Encoding"), p)
-			if found.plain == "" {
-				found.plain = t.plain
-			}
-			if found.html == "" {
-				found.html = t.html
-			}
 			attachments = append(attachments, more...)
+			if media == "multipart/alternative" || media == "multipart/related" {
+				if found.plain == "" {
+					found.plain = t.plain
+				}
+				if found.html == "" {
+					found.html = t.html
+				}
+				continue
+			}
+			// Each part shows on its own, so a footer of plain text alone
+			// does not make the HTML read differently.
+			found.plain = joined(found.plain, t.show())
 		}
 		return found, attachments
 	}
 	if media != "text/plain" && media != "text/html" {
-		return texts{}, nil
+		return texts{}, []string{"unnamed " + media}
 	}
 
 	switch strings.ToLower(encoding) {
@@ -181,6 +208,14 @@ func part(contentType, encoding string, body io.Reader) (texts, []string) {
 		return texts{html: string(data)}, nil
 	}
 	return texts{plain: string(data)}, nil
+}
+
+// joined puts the text of one more part after the ones before it.
+func joined(before, more string) string {
+	if before == "" || more == "" {
+		return before + more
+	}
+	return before + "\n\n" + more
 }
 
 // newlineSkipper drops line breaks, which base64 in mail is wrapped with.
