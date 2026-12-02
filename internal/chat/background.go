@@ -167,6 +167,11 @@ func (c *Chat) runBackground(ctx context.Context, telegram *notify.Telegram, tas
 		}
 		c.Events.Publish(events.Event{Type: events.Message, At: asked, Session: session, Title: s.Title, Kind: string(store.KindBackground), Text: task})
 		if !spoken(&reply) {
+			// Only the apps show that the turn changed the memory.
+			if note != nil && len(note.Lines) > 0 {
+				c.Events.Publish(events.Event{Type: events.Reply, Session: session, Title: s.Title, Kind: string(store.KindBackground), Memory: note})
+				return
+			}
 			log.Printf("chat: the background turn had nothing to tell")
 			return
 		}

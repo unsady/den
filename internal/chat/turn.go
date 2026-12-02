@@ -532,10 +532,13 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 		return
 	}
 	// A turn may end without a word, such as one that answers a plain "ok";
-	// files it sent go without a word.
+	// files it sent go without a word, and so do the lines the agent left
+	// on what it remembered, which only the apps show. The memory file
+	// changing is not enough: another turn, a job, or the app may have
+	// changed it meanwhile.
 	silent := false
 	if !spoken(&reply) {
-		if len(files) == 0 {
+		if len(files) == 0 && (note == nil || len(note.Lines) == 0) {
 			log.Printf("chat: the turn had nothing to tell")
 			return
 		}
@@ -557,7 +560,7 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 	if label := c.Label(session); label != "" {
 		text = label + "\n\n" + text
 	}
-	if !t.telegram {
+	if !t.telegram || silent && len(files) == 0 {
 		return
 	}
 

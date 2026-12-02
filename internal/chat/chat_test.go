@@ -1199,6 +1199,49 @@ func TestSilentTurn(t *testing.T) {
 	telegram.expect(t, "Archived it.")
 }
 
+func TestSilentTurnRemembered(t *testing.T) {
+	_, telegram, c := startChatWith(t, nil)
+	telegram.message(42, "hello")
+	telegram.expect(t, "resume=none msg=hello lines=1")
+	list, stop := c.Events.Listen()
+	defer stop()
+
+	// A silent turn that changed the memory tells the apps so, with no
+	// text, and Telegram nothing.
+	telegram.message(42, "noted quietly")
+	for {
+		select {
+		case e := <-list:
+			if e.Type == events.Step {
+				if err := c.Remember("s1", "Meetings on Thursdays"); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if e.Type != events.Reply {
+				continue
+			}
+			if e.Text != "" || e.Memory == nil || !slices.Equal(e.Memory.Lines, []string{"Meetings on Thursdays"}) {
+				t.Fatalf("reply %+v", e)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("no reply event")
+		}
+		break
+	}
+	// The turn's step shows as progress, and nothing comes after it.
+	for {
+		select {
+		case text := <-telegram.sent:
+			if !strings.HasPrefix(text, "Working…") {
+				t.Fatalf("sent %q", text)
+			}
+			continue
+		case <-time.After(time.Second):
+		}
+		break
+	}
+}
+
 func TestGrid(t *testing.T) {
 	for n, want := range map[int]string{1: "1", 3: "3", 4: "2 2", 5: "3 2", 6: "3 3", 7: "3 2 2"} {
 		buttons := make([]notify.Button, n)
