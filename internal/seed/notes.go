@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -15,14 +16,18 @@ import (
 // does not crowd the rules every session reads.
 const describeLimit = 120
 
+// longNote is the word count from which the index gives a note's size, so a
+// session searches such a note rather than reads it whole.
+const longNote = 1500
+
 // The record separator starts each note in listNotes' output.
 const separator = "\x1e"
 
 // listNotes prints each note, but those about skills, as the separator, its
-// path, and its first bytes. It runs as the agent, so a link the agent put
-// among its notes reaches only what the agent may read itself.
+// path, its word count, and its first bytes. It runs as the agent, so a link
+// the agent put among its notes reaches only what the agent may read itself.
 const listNotes = `cd "$1" && [ -d notes ] || exit 0
-find notes -name '*.md' -type f ! -path 'notes/skills/*' ! -path notes/README.md -exec sh -c 'for f; do printf "\036%s\n" "$f"; head -c 2048 -- "$f"; done' sh {} +`
+find notes -name '*.md' -type f ! -path 'notes/skills/*' ! -path notes/README.md -exec sh -c 'for f; do printf "\036%s\n%s\n" "$f" "$(wc -w < "$f")"; head -c 2048 -- "$f"; done' sh {} +`
 
 // notesIndex lists the notes in the space with what each holds, as a
 // section for den's rules. It is empty when there are no notes.
@@ -43,8 +48,12 @@ func notesIndex(cfg config.Config) (string, error) {
 
 	var lines []string
 	for _, record := range strings.Split(string(out), separator)[1:] {
-		path, head, _ := strings.Cut(record, "\n")
+		path, rest, _ := strings.Cut(record, "\n")
+		count, head, _ := strings.Cut(rest, "\n")
 		line := "- " + path
+		if words, _ := strconv.Atoi(strings.TrimSpace(count)); words >= longNote {
+			line += fmt.Sprintf(" (%d words)", words)
+		}
 		if about := describe(head); about != "" {
 			line += ": " + about
 		}

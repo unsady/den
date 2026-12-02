@@ -149,6 +149,7 @@ func TestWriteRulesListsNotes(t *testing.T) {
 	write(t, filepath.Join(notes, "garden", "plants.md"), "# What grows where\n\nTomatoes.\n")
 	write(t, filepath.Join(notes, "bare.md"), "Just text.\n")
 	write(t, filepath.Join(notes, "long.md"), "---\ndescription: "+strings.Repeat("word ", 40)+"\n---\n")
+	write(t, filepath.Join(notes, "big.md"), "# Big\n"+strings.Repeat("word ", 1600)+"\n")
 	write(t, filepath.Join(notes, "README.md"), "# notes\n")
 	write(t, filepath.Join(notes, "skills", "web.md"), "# web\n")
 	if err := os.Symlink(filepath.Join(dir, "state"), filepath.Join(notes, "link.md")); err != nil {
@@ -161,6 +162,7 @@ func TestWriteRulesListsNotes(t *testing.T) {
 	have, _ := os.ReadFile(filepath.Join(dir, ".fx", "AGENTS.md"))
 	want := "\n## Notes\n\nWhat each note in `~/space/notes` holds:\n\n" +
 		"- notes/bare.md\n" +
+		"- notes/big.md (1602 words): Big\n" +
 		"- notes/garden/plants.md: What grows where\n" +
 		"- notes/long.md: " + strings.TrimSpace(strings.Repeat("word ", 24)) + "…\n" +
 		"- notes/trips.md: Planned trips and bookings\n"
