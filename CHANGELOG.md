@@ -6,12 +6,11 @@ release notes.
 
 ## Unreleased
 
-### Fixed
-
-- A question about an email shows every part the recipient gets: each text, and an attachment that has no name.
+## v0.18.0
 
 ### Changed
 
+- The app no longer needs Tailscale: it talks to den over TLS with den's own certificate, which the `den://` link pins, so it is safe on any network, and no domain is needed. `den app pair` publishes den's port on 127.0.0.1 by default, for the app on the same computer; `--address` picks another, such as a server's public address. Run `den app pair` again on every device after updating: the links made before no longer connect.
 - den looks over the space itself before the nightly Tidy and runs it only when something has drifted well away from the rules, such as a skill over 900 words, a note without a description, or new lines in the memory, and tells it only those tasks. A night with nothing to tidy takes no tokens, and a skill a few words over its size is no longer trimmed night after night: skills aim for 700 words and are shortened past 900.
 - On the iPhone, new notifications fill the bell in the accent color instead of putting a dot on it.
 - The agent keeps in its notes what holds now, without the history of edits or copies of what it can read elsewhere, and the list of notes every session reads gives the size of a long one, so the agent searches it instead of reading it whole.
@@ -22,20 +21,17 @@ release notes.
 - den no longer clears Today at midnight or commits each tick: the list stays as you and the agent leave it, so ticked items keep showing what is done until the agent clears them.
 - The agent can see which model it runs on, the main and second models, and the providers with `den about`, and find a model among every provider's with `den models <words>`, so it no longer guesses model names for `den map` or which model a job on the second slot uses.
 - The nightly Tidy archives the agent's skills that no job uses and no session opened for 30 days, so they no longer take room in every conversation; a session that needs one moves it back. `den skills` shows when each skill was last used and which jobs name it.
-- The nightly Tidy moves a rule for one kind of task out of the memory's User section into that task's skill or note, and goes through every step before it reports nothing to do.
+- The nightly Tidy moves a rule for one kind of task out of the memory's User section into that task's skill or note.
 - The agent keeps a rule for one kind of task, such as trip planning, in that task's skill instead of the memory every session loads, which keeps the User section for what holds everywhere.
 - The nightly Reflect reads the conversations as one digest instead of session by session, which takes several times fewer tokens. Runs of jobs you did not answer are left out, and a long chat shows only what is new since the last review. A long backlog comes in parts of about 50k tokens, each in a run of its own, so a review never overflows the model's context.
-- The app no longer needs Tailscale: it talks to den over TLS with den's own certificate, which the `den://` link pins, so it is safe on any network, and no domain is needed. `den app pair` publishes den's port on 127.0.0.1 by default, for the app on the same computer; `--address` picks another, such as a server's public address. Run `den app pair` again on every device after updating: the links made before no longer connect.
+- The agent's "Memory updated" lines say what it now remembers, not what it did, and it no longer notes jobs it removed in its memory.
 
 ### Fixed
 
+- A question about an email shows every part the recipient gets: each text, and an attachment that has no name.
 - The nightly Reflect no longer marks conversations reviewed that it did not read: it marks only the part it was given, and a quick "nothing to save" no longer skips the days before it.
 - A message sent while the agent was answering an earlier one no longer swallows that answer: the agent's answer to the earlier message comes as a reply of its own, and the new message gets the next one.
 - A file the agent sends again during a turn, such as a fixed version of a document, replaces the earlier copy instead of arriving twice with the reply.
-
-### Changed
-
-- The agent's "Memory updated" lines say what it now remembers, not what it did, and it no longer notes jobs it removed in its memory.
 
 ## v0.17.0
 
