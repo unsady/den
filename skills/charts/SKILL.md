@@ -64,4 +64,4 @@ The style sets the size (6 × 6 inches at 200 dpi, 1200 px wide), the colors, th
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/charts.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/charts.md` before you start, and add what you learn there: this skill itself is read-only.

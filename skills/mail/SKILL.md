@@ -63,4 +63,4 @@ curl -s smtp://127.0.0.1:1025 -u "$DEN_SESSION:den" --mail-from me --mail-rcpt n
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/mail.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/mail.md` before you start, and add what you learn there: this skill itself is read-only.

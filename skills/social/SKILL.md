@@ -56,4 +56,4 @@ Posts are in `.data.children[].data`, with `title`, `selftext`, `score`, `num_co
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/social.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/social.md` before you start, and add what you learn there: this skill itself is read-only.

@@ -103,4 +103,4 @@ Say where they get the token. `--ask deletes`, `never`, or `always` changes whic
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/den.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/den.md` before you start, and add what you learn there: this skill itself is read-only.

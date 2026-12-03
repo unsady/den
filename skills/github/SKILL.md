@@ -73,4 +73,4 @@ den fetch --secret github "$gh/search/issues?q=<query>+repo:<owner>/<repo>"
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/github.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/github.md` before you start, and add what you learn there: this skill itself is read-only.

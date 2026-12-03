@@ -35,4 +35,4 @@ If search keeps failing, tell the user; a key for Exa, DeepSeek, Tavily, or Brav
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/web.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/web.md` before you start, and add what you learn there: this skill itself is read-only.

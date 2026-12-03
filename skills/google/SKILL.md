@@ -87,4 +87,4 @@ den fetch --secret google -d '{"values":[["Gym",40]]}' "https://sheets.googleapi
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/google.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/google.md` before you start, and add what you learn there: this skill itself is read-only.
