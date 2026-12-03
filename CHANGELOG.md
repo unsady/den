@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Changed
+
+- The nightly reflection no longer saves workarounds for what one model could not do, such as reading text in an image, or methods that send your files to an outside service you did not choose.
+
 ## v0.18.0
 
 ### Changed

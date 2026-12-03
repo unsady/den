@@ -69,3 +69,5 @@ Sessions may have saved a skill or a finding already, so check before you add on
 - A story of what happened in one session.
 - Attempts that never worked. Save a method only when it succeeded.
 - What the user is busy with now, such as testing or building den. It is not who they are.
+- Workarounds for what the model of that session could not do, such as reading text in an image. The next session may run on a model that can.
+- Methods that send the user's files or data to an outside service the user did not choose.
