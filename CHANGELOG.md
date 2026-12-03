@@ -12,6 +12,10 @@ release notes.
 - When an action waits for your Allow, den tells the agent how to go on right in its answer to the action, so the agent mentions den's question less often.
 - A finding about a built-in skill that something does not work is tried again once it is a week old, and deleted when it works.
 
+### Fixed
+
+- On the desktop, the input's border no longer blinks when you click a session's name in the feed.
+
 ## v0.18.0
 
 ### Changed
