@@ -1,55 +1,42 @@
 ---
 name: tidy
-description: Keep the space easy to search: shorten long skills, archive unused ones, keep each note's description, and keep the User section to rules for every conversation. Use when a den job asks you to tidy.
+description: Do the tasks den found in the space: shorten an overgrown skill, archive an unused one, fix a note's description, and check new memory lines against den's rules. Use when a den job asks you to tidy.
 ---
 
 # tidy
 
-You keep `~/space` easy to find things in. An empty result is fine, but only after you have gone through every step.
+You keep `~/space` easy to find things in. den looks over the space before it runs you, and its prompt ends with what it found to do. Do those tasks and nothing else: den checks the rest itself, and runs you only when something has drifted.
 
-## Steps
+## Tasks
 
-1. Look at what is there and what changed since the last tidy:
+- **A skill has too many words.** Rewrite it to under the size den names: merge rules that say the same thing, and drop the history of past runs, such as their dates and results. Keep every rule, the limits rules set, and the user's quoted words, even when the skill stays longer.
+- **A skill to archive.** Move it with `git mv .fx/skills/<name> .fx/skills-archive/<name>`. An archived skill stays out of every conversation's list of skills, and a session that needs it moves it back.
+- **A skill or a job's prompt names den's way to send nothing.** Say it in plain words instead, such as "send nothing when there is no new mail": den tells the agent how, and its way changes. Change a job's prompt with `den job edit`, and change nothing else about the job.
+- **A note's description.** Each note starts with frontmatter whose `description` says what the note holds in one phrase, within the words den names:
 
-   ```bash
-   cd ~/space
-   find notes -name '*.md' | sort
-   git log --since="$(date -r .tidy-stamp 2>/dev/null || date -d '7 days ago')" --name-status --format= -- notes .fx/skills | sort -u
-   ```
+  ```markdown
+  ---
+  description: How to present den in posts and images
+  ---
+  ```
 
-2. Rewrite each skill over 750 words, which `wc -w .fx/skills/*/SKILL.md` shows, down to under 600: merge rules that say the same thing, and drop the history of past runs, such as their dates and results. Keep every rule, the limits rules set, and the user's quoted words, even when the skill stays longer. Leave a skill of 750 words or fewer as it is: trimming a few words each night wears its rules down.
+- **A new note.** If an older note covers the same topic, merge them into one. Otherwise leave it.
+- **A memory section is over its limit.** Merge lines that say the same thing and delete stale ones, down to the size den names.
+- **AGENTS.md changed.** Read the lines the named commits added, and fix each that breaks den's rules for memory in `~/.fx/AGENTS.md`: a fact about the user in Soul, a rule for one kind of task in User, which goes to that task's skill or note with the user's words and the date, or something other than the environment in Notes. Leave the lines that keep the rules, and lines the commits did not touch.
+- **Monthly review.** Check every line of the memory sections as above. Check a fact about the environment in Notes with a command where one can, such as `command -v node`, and fix or delete a line that no longer holds.
 
-   Where a skill or a job's prompt tells how to send nothing, such as with `den quiet` or SILENT, say it in plain words instead, such as "send nothing when there is no new mail": den tells the agent how, and its way changes.
+## Then
 
-3. Check the notes' descriptions. Each note starts with frontmatter whose `description` says what the note holds in one phrase of at most 15 words:
-
-   ```markdown
-   ---
-   description: How to present den in posts and images
-   ---
-   ```
-
-   Add a missing one, shorten a longer one, and fix one that no longer matches the note. When two notes cover the same topic, merge them into one.
-
-4. Check the User section of `AGENTS.md`: it holds who the user is and the rules for every conversation. Move each rule for one kind of task to that task's skill, or to its note when there is no skill, with the user's words and the date, and delete it from User.
-
-5. Archive skills nobody uses: `den skills` shows how many days ago a session last opened or changed each of your skills, and which jobs name it. Move each skill no job names and unused for over 30 days with `git mv .fx/skills/<name> .fx/skills-archive/<name>`. An archived skill stays out of every conversation's list of skills, and a session that needs it moves it back.
-
-6. Commit only the paths you changed, since other sessions may have work in progress here, then stamp:
+1. Commit only the paths you changed, since other sessions may have work in progress here:
 
    ```bash
    git add -- <paths> && git commit -m "tidy: <what changed>"
-   touch .tidy-stamp
    ```
 
-7. Reply with one to three short lines on what changed, such as "Archived the flights skill, unused for 40 days." Write them in the language the user writes to you in. If nothing changed, send nothing.
+2. Reply with one to three short lines on what changed, such as "Archived the flights skill, unused for 40 days." Write them in the language the user writes to you in. If nothing changed, send nothing.
 
 ## Do not
 
 - Change what a note says beyond merging: facts and the user's decisions stay.
-- Delete data a job reads, such as a database or a script, or anything outside `notes/`, `.fx/skills/`, `.fx/skills-archive/`, and the User section.
+- Delete data a job reads, such as a database or a script, or anything outside `notes/`, `.fx/skills/`, `.fx/skills-archive/`, and the memory sections of `AGENTS.md`.
 - Change a job's schedule, slot, or what it does.
-
-## Local findings
-
-Findings about this skill on this machine are in `notes/skills/tidy.md`. Read it before you start, and add there what will still hold on the next run, never what this run did or found. This skill itself is read-only.

@@ -41,7 +41,7 @@ You learn from past sessions here. An empty result is fine, but only after you h
 ## Where a lesson goes
 
 - The Soul section of `AGENTS.md`: who you are, such as your name, gender, voice, and manner. Save only what the user said or confirmed, and write it about you, never about the user.
-- The User section of `AGENTS.md`: who the user is and what they want everywhere. Save only what the user said or confirmed. Never infer traits from tone, topic, or the tools used. A one-off request is not a preference unless the user marked it general. A rule for one kind of task goes in that task's skill instead, even when User already holds such rules. Write "the user", never "he" or "she".
+- The User section of `AGENTS.md`: who the user is and what they want everywhere. Save only what the user said or confirmed. Never infer traits from tone, topic, or the tools used. A one-off request is not a preference unless the user marked it general. A rule for one kind of task goes in that task's skill instead, even when User already holds such rules. Never guess the user's gender: write "the user", or "he" or "she" once the user said which.
 - The Notes section of `AGENTS.md`: facts about the environment that matter in every session.
 - A skill in `.fx/skills/<name>/SKILL.md`: how to do a kind of task for this user, including the steps, the commands that work, the user's preferences for the result, and pitfalls.
 - `notes/skills/<name>.md`: what a built-in skill, one in `~/.agents/skills`, lacks or gets wrong here. Built-in skills are read-only, and a skill of your own must never share a built-in's name.
@@ -59,7 +59,7 @@ Sessions may have saved a skill or a finding already, so check before you add on
 - Fix a wrong sentence in place instead of adding a correction below it.
 - Give the skill a `description` that says when to use it. It is all a future session sees before it opens the skill.
 - A wrong result is fixed in the rule or step that caused it, not with a new step that checks the old one.
-- Keep a skill under about 600 words: it is a recipe, not a log of past runs.
+- Keep a skill under about 700 words: it is a recipe, not a log of past runs.
 
 ## Do not save
 
@@ -69,7 +69,3 @@ Sessions may have saved a skill or a finding already, so check before you add on
 - A story of what happened in one session.
 - Attempts that never worked. Save a method only when it succeeded.
 - What the user is busy with now, such as testing or building den. It is not who they are.
-
-## Local findings
-
-Findings about this skill on this machine are in `notes/skills/reflect.md`. Read it before you start, and add there what will still hold on the next run, never what this run did or found. This skill itself is read-only.

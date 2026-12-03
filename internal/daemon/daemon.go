@@ -43,7 +43,9 @@ import (
 	"github.com/unsady/den/internal/search"
 	"github.com/unsady/den/internal/seed"
 	"github.com/unsady/den/internal/sessions"
+	"github.com/unsady/den/internal/skills"
 	"github.com/unsady/den/internal/store"
+	"github.com/unsady/den/internal/tidy"
 	"github.com/unsady/den/internal/transcribe"
 	"github.com/unsady/den/internal/usage"
 )
@@ -452,6 +454,15 @@ func (d *daemon) start(j jobs.Job) bool {
 // the run.
 func (d *daemon) run(j jobs.Job) jobs.Run {
 	log.Printf("job %s: started", j.Name)
+	review := false
+	if j.Name == tidyJob {
+		review = tidy.ReviewDue(d.cfg, time.Now())
+		found, err := d.tidyFindings(review)
+		if err != nil || len(found) == 0 {
+			return d.skip(j, err)
+		}
+		j.Prompt += "\n\nWhat den found to do, all of it:\n\n- " + strings.Join(found, "\n- ")
+	}
 	choice := d.chat.Choice(d.ctx, j.Slot)
 	// The run's session is in the store before it runs, so what its
 	// commands report goes there, and it is not deleted meanwhile.
@@ -493,6 +504,12 @@ func (d *daemon) run(j jobs.Job) jobs.Run {
 		d.usage.Add("jobs", time.Now(), run.InputTokens, run.OutputTokens)
 	}
 
+	if review && run.Error == "" {
+		if err := tidy.Reviewed(d.cfg, run.Started); err != nil {
+			log.Printf("job %s: %v", j.Name, err)
+		}
+	}
+
 	if err := d.store.Finish(run); err != nil {
 		log.Printf("job %s: save run: %v", j.Name, err)
 	}
@@ -500,6 +517,68 @@ func (d *daemon) run(j jobs.Job) jobs.Run {
 	d.chat.JobsChanged()
 	log.Printf("job %s: %s in %s", j.Name, run.Status(), run.Duration)
 	return run
+}
+
+// skip keeps a run of j that den ended before its agent started: there was
+// nothing to do, or err says why den could not tell.
+func (d *daemon) skip(j jobs.Job, err error) jobs.Run {
+	run := jobs.Run{Job: j.Name, Started: time.Now(), Output: "Nothing to do."}
+	if err != nil {
+		run.Output = ""
+		run.Error = fmt.Sprintf("den could not look over the space: %v", err)
+		run.Delivered = d.deliver(j, run, false, nil)
+	}
+	if err := d.store.Finish(run); err != nil {
+		log.Printf("job %s: save run: %v", j.Name, err)
+	}
+	d.chat.JobsChanged()
+	log.Printf("job %s: %s, the agent did not start", j.Name, run.Status())
+	return run
+}
+
+// tidyFindings lists what the nightly tidy has to do, given what changed
+// since its last run that did not fail, and a check of every line when
+// review says so.
+func (d *daemon) tidyFindings(review bool) ([]string, error) {
+	since := time.Now().Add(-7 * 24 * time.Hour)
+	runs, err := d.store.Runs(tidyJob, 20)
+	if err != nil {
+		return nil, err
+	}
+	if i := slices.IndexFunc(runs, func(r jobs.Run) bool { return r.Error == "" }); i >= 0 {
+		since = runs[i].Started
+	}
+
+	list, err := d.store.List()
+	if err != nil {
+		return nil, err
+	}
+	// den's own jobs read skills to keep them, which is no use of them.
+	runSessions, err := d.db.Sessions(d.ctx, store.Filter{Kinds: []store.Kind{store.KindJob}, Shelf: store.Everywhere})
+	if err != nil {
+		return nil, err
+	}
+	upkeep := map[string]bool{}
+	for _, r := range runSessions {
+		if own(jobs.Job{Name: r.Job}) {
+			upkeep[r.ID] = true
+		}
+	}
+	used, err := sessions.SkillsUsed(d.cfg.Sessions, upkeep)
+	if err != nil {
+		return nil, err
+	}
+	uses, err := skills.Uses(filepath.Join(d.cfg.Space, ".fx", "skills"), used, list, time.Now())
+	if err != nil {
+		return nil, err
+	}
+
+	space, err := tidy.Read(d.cfg, since, uses, list)
+	if err != nil {
+		return nil, err
+	}
+	space.Review = review
+	return tidy.Findings(space), nil
 }
 
 // stopped says whether den is stopping, and so starts no new work.

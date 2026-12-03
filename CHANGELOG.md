@@ -12,6 +12,7 @@ release notes.
 
 ### Changed
 
+- den looks over the space itself before the nightly Tidy and runs it only when something has drifted well away from the rules, such as a skill over 900 words, a note without a description, or new lines in the memory, and tells it only those tasks. A night with nothing to tidy takes no tokens, and a skill a few words over its size is no longer trimmed night after night: skills aim for 700 words and are shortened past 900.
 - The agent keeps in its notes what holds now, without the history of edits or copies of what it can read elsewhere, and the list of notes every session reads gives the size of a long one, so the agent searches it instead of reading it whole.
 - The apps show "Memory updated" for a chat or background turn that noted what it remembered without a word to say, as a line of its own in the feed.
 - The apps show the date and time a notification came, such as a job's result, under its first message.
