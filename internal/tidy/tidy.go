@@ -39,9 +39,10 @@ const (
 	describeMax    = 20
 )
 
-// reviewDays is how often tidy checks every line of the memory and of the
-// findings about built-in skills, not only the new ones: a line can go stale
-// with no change to it, such as a tool said to fail after it was fixed.
+// reviewDays is how often tidy checks every line of the memory, not only the
+// new ones: a line can go stale with no change to it, and the memory is in
+// every session. Notes and skill findings are left to the sessions that use
+// them, which meet a stale line when it matters.
 const reviewDays = 30
 
 // reviewStamp, in den's state, is when tidy last checked every line.
@@ -182,7 +183,7 @@ func Findings(s Space) []string {
 	}
 	switch {
 	case s.Review:
-		found = append(found, "Monthly review: check every line of the Soul, User, and Notes sections of AGENTS.md, and of the notes in notes/skills/.")
+		found = append(found, "Monthly review: check every line of the Soul, User, and Notes sections of AGENTS.md.")
 	case len(s.Changed) > 0:
 		found = append(found, fmt.Sprintf("AGENTS.md changed since the last tidy: check the lines `git show %s -- AGENTS.md` added.",
 			strings.Join(s.Changed, " ")))
