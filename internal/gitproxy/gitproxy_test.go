@@ -117,7 +117,7 @@ func TestPush(t *testing.T) {
 	// main is not the agent's: den keeps the push and refuses it for now,
 	// and the user denies it.
 	out, err := run(work, "push", "origin", "HEAD:main")
-	if err == nil || !strings.Contains(out, "den: waiting for the user in Telegram") {
+	if err == nil || !strings.Contains(out, "den: waiting for the user;") {
 		t.Fatalf("held push: %v\n%s", err, out)
 	}
 	if len(asked) != 1 || !strings.HasPrefix(asked[0], "⇡ Push to me/repo\n\n• main: ") {

@@ -54,4 +54,4 @@ Lead with what the user asked, in numbers: "deepseek-v4.1-flash today: first tok
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/model-stats.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/model-stats.md` before you start, and add what you learn there: this skill itself is read-only.

@@ -24,9 +24,12 @@ import (
 )
 
 // Quiet ends what den answers the agent about an action that waits for the
-// user. It comes right after the action, where the agent reads it, since a
-// reply that only repeats den's question is noise.
-const Quiet = "The user already sees den's question with its buttons, so do not mention it. If you have nothing else for them, reply with exactly SILENT."
+// user. It is den's one full word on such an action: it comes right after
+// the action, where the agent reads it, while rules in AGENTS.md and the
+// skills are often far behind by then.
+const Quiet = "Do not do it again or wait on it: den tells you what came of it in a new message that starts with [den:, and you carry on from there. " +
+	"The user already sees den's question with its buttons, so do not mention it or ask them to allow it. " +
+	"If you have nothing else for them, reply with exactly SILENT."
 
 var (
 	ErrDenied  = errors.New("the user did not allow it")

@@ -32,4 +32,4 @@ Draw charts as the `charts` skill says: described as data, drawn in den's style,
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/python.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/python.md` before you start, and add what you learn there: this skill itself is read-only.

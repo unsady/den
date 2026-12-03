@@ -66,6 +66,7 @@ fx reaches every provider through den's proxy, which also measures each request.
 The agent's workspace, `space/`, is a git repository with its `AGENTS.md`, its notes, and the skills it writes under `.fx/skills/`. den adds built-in skills it can use but not change:
 
 - `den`: jobs, messages, files, services, and past sessions.
+- `connect`: the command to run on your computer to connect a service.
 - `reflect`: the nightly review.
 - `tidy`: keeping skills short, archiving unused ones, and keeping notes' descriptions.
 - `web`: reading pages, with [Lightpanda](https://lightpanda.io) for pages that need JavaScript.

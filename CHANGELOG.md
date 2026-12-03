@@ -9,6 +9,8 @@ release notes.
 ### Changed
 
 - The nightly reflection no longer saves workarounds for what one model could not do, such as reading text in an image, or methods that send your files to an outside service you did not choose.
+- When an action waits for your Allow, den tells the agent how to go on right in its answer to the action, so the agent mentions den's question less often.
+- A finding about a built-in skill that something does not work is tried again once it is a week old, and deleted when it works.
 
 ## v0.18.0
 

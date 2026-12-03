@@ -101,4 +101,4 @@ cp /tmp/ffmpeg-*-static/ffmpeg ~/.local/bin/ && rm -rf /tmp/ffmpeg-*-static
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/media.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/media.md` before you start, and add what you learn there: this skill itself is read-only.

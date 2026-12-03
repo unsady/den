@@ -25,7 +25,7 @@ Write the chart as JSON:
 }
 ```
 
-`kind` is `line`, `bar`, or `hbar` (horizontal bars, for long category names). `unit` is optional and goes after each value. Every series has a value for each label: at most 6 series and 60 labels. Where a series has no data, such as an hour with no calls, its value is `null`: the chart leaves a gap there. Never fill a gap with a neighbour's value or a zero, which shows data that is not there.
+`kind` is `line`, `bar`, or `hbar` (horizontal bars, for long category names). `unit` is optional and goes after each value. Every series has a value for each label. Where a series has no data, such as an hour with no calls, its value is `null`: the chart leaves a gap there. Never fill a gap with a neighbour's value or a zero, which shows data that is not there.
 
 ```bash
 uv run --with matplotlib python /usr/share/den/skills/charts/plot.py /tmp/chart.json /tmp/chart.png
@@ -57,11 +57,11 @@ The style sets the size (6 × 6 inches at 200 dpi, 1200 px wide), the colors, th
 
 - One point per chart. Two points make two charts, sent together.
 - The title says what the chart shows, in the user's language: "Expenses fell in March", not "Expenses by month".
-- At most four or five series. The first is the main one.
-- At most 24 points per series. Group dense data, such as hourly values over days, into 6-hour or daily medians first: the trend is what the user reads, not every sample.
+- At most four series; den refuses a widget with more than 6. The first is the main one.
+- At most 24 points per series; den refuses more than 60. Group dense data, such as hourly values over days, into 6-hour or daily medians first: the trend is what the user reads, not every sample.
 - Keep labels short: round numbers, `14:00` or `Mar` on dates.
 - Bars sort by value unless their order means something, such as time.
 
 ## Local findings
 
-Findings about this skill on this machine are in `notes/skills/charts.md`. Read it before you start, and add what you learn there. This skill itself is read-only.
+Read `notes/skills/charts.md` before you start, and add what you learn there: this skill itself is read-only.

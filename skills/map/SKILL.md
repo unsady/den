@@ -35,7 +35,11 @@ den map -p @.data/reviews-prompt.md .data/reviews-try.jsonl
 den map -p @.data/reviews-prompt.md .data/reviews.jsonl
 ```
 
-Each run needs the user's Allow in Telegram, unless they allowed that model for good. Either way the command returns at once: den runs it in its background once allowed, shows the user how far it is, and tells you its summary in a new `[den:` message. Do not run it again, wait for it, or check its output file before that message; go on with other work or end your turn, and read the answers when it comes. The user sees how far the run is, so when starting it is all your turn did, send nothing rather than a status. When den tells you it ran, reply with what it found: the user has not seen its output. In a scheduled job, a run den does not ask about goes in your own shell and may take minutes: if your shell returns while it still runs, wait on it again with a long wait, up to 300000 ms. When the user denies a run, tell them what you wanted to run instead of retrying. Leave `--effort` at the model's default: thinking is what keeps a model from rejecting on the first similar phrase. `--effort none` answers about twice as fast with no thinking, but it misses more of the subtle cases, so use it only when the user wants speed over care, and check its answers. `--workers` sets how many items run at once: 4 by default, at most 8.
+- A run waits for the user to allow it, unless they allowed that model for good. Its answer says what to do next.
+- When den tells you a run ended, reply with what it found: the user has not seen its output. When the user denies a run, tell them what you wanted to run instead of retrying.
+- In a scheduled job, a run den does not ask about goes in your own shell and may take minutes: if your shell returns while it still runs, wait on it again, up to 300000 ms.
+- Leave `--effort` at the model's default: thinking keeps a model from rejecting on the first similar phrase. Use `--effort none`, twice as fast but blind to subtle cases, only when the user wants speed over care.
+- `--workers` sets how many items run at once: 4 by default, at most 8.
 
 Read the trial answers and fix the instructions before the full run. den prints how many items got each value, the tokens, and the cost, and writes one line per item to `<items>.out.jsonl`, with the answer under `answer`:
 

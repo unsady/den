@@ -107,10 +107,10 @@ func mapCommand(cfg config.Config, args []string) error {
 	}
 	switch {
 	case answer.Waiting:
-		fmt.Println("den asked the user to allow this run in Telegram. Once they answer, den runs it and tells you what came of it in a new message, so you need not wait. " + approve.Quiet)
+		fmt.Println("waiting for the user: den runs it once they allow it, and shows them how far it is. " + approve.Quiet)
 		return nil
 	case answer.Started:
-		fmt.Println("den runs this in its background and shows the user how far it is. It tells you what came of it in a new message, so do not wait or check on it: go on, or end your turn.")
+		fmt.Println("den runs this in its background and shows the user how far it is. Do not run it again, wait, or check its output: den tells you what came of it in a new message that starts with [den:, and you carry on from there. If you have nothing else for the user, reply with exactly SILENT.")
 		return nil
 	}
 
