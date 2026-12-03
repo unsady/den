@@ -15,6 +15,7 @@ release notes.
 ### Fixed
 
 - On the desktop, the input's border no longer blinks when you click a session's name in the feed.
+- On the desktop, the bottom of Notifications and other screens without an input is no longer darkened.
 
 ## v0.18.0
 
