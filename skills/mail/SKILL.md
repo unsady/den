@@ -16,7 +16,7 @@ If the user connected Google with `den connect google`, prefer the `google` skil
 
 ## What waits for the user
 
-Reading and sorting go at once. Every message you send waits for the user's Allow in Telegram, where they see the recipients, the subject, and the text. den takes the message at once and answers that it waits for the user; it sends it once they allow it and tells you in a new `[den:` message. The user already sees den's question, so do not tell them you asked, and do not send it again.
+Reading and sorting go at once. Every message you send waits for the user to allow it, and they see the recipients, the subject, and the text.
 
 Prefer a draft when the user did not ask you to send: save it to the Drafts folder with `APPEND`.
 
@@ -56,7 +56,6 @@ curl -s smtp://127.0.0.1:1025 -u "$DEN_SESSION:den" --mail-from me --mail-rcpt n
 ```
 
 - Log in as `$DEN_SESSION`, as above: den takes mail only that way, and tells this session what came of it once the user decides.
-
 - Each recipient, including Cc and Bcc, takes its own `--mail-rcpt`; Bcc goes only there, not in the headers.
 - Leave out `From:` or set it to the user's address; den sends from their account.
 - A reply keeps its thread with `In-Reply-To:` and `References:` set to the original's `Message-ID`.

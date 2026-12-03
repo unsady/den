@@ -110,7 +110,7 @@ func fetchCommand(cfg config.Config, args []string) error {
 		return err
 	}
 	if resp.Waiting {
-		fmt.Fprintln(os.Stderr, "den asked the user to allow this request in Telegram. Once they answer, den sends it and tells you the service's answer in a new message, so you need not wait. Do not send it again. "+approve.Quiet)
+		fmt.Fprintln(os.Stderr, "waiting for the user: den sends this request once they allow it. "+approve.Quiet)
 		return nil
 	}
 	if *include {
