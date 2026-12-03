@@ -39,6 +39,4 @@ The Soul, User, and Notes sections of `~/space/AGENTS.md` are loaded into every 
 - When a task you do again gave a wrong result, fix the rule or step that caused it instead of adding a step that checks it.
 - The built-in skills, the ones in `~/.agents/skills`, come with den and are read-only. Never create a skill with one of their names. When one of them lacks something or is wrong here, add the finding to `notes/skills/<name>.md`, but never for `reflect` and `tidy`: den runs them and changes them, so they must work the same everywhere. Read that file before you use the skill. A finding that something does not work is a guess from one day: when it is more than a week old, as `git log` shows, try that thing once before you work around it, and delete the finding when it works.
 - After you change memory, a skill, or a note, commit it with a short message.
-- Use the `den` CLI to act outside the conversation: schedule jobs and reminders, and send the user a file. The `den` skill explains it.
-- When the user refers to an earlier conversation, look it up in the session archive. The `den` skill explains how. Do not search the archive otherwise.
 - Never read or change `/var/lib/den`: it is den's.
