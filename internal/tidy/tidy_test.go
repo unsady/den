@@ -33,7 +33,7 @@ func TestFindingsLeaveWhatIsCloseToTheRules(t *testing.T) {
 func TestFindings(t *testing.T) {
 	s := Space{
 		Skills: []Skill{
-			{Use: skills.Use{Name: "day-plan", Days: 1}, Words: skillMax + 1, Quiet: true},
+			{Use: skills.Use{Name: "trip-planning", Days: 1}, Words: skillMax + 1, Quiet: true},
 			{Use: skills.Use{Name: "lamp-shopping", Days: unusedDays + 1}, Words: 2000},
 		},
 		Notes: []seed.Note{
@@ -49,8 +49,8 @@ func TestFindings(t *testing.T) {
 	for _, want := range []string{
 		"Soul section of AGENTS.md has 131 words, over its 130: merge or delete stale lines down to about 110.",
 		"`git show a1b2c3d e4f5a6b -- AGENTS.md`",
-		"Skill day-plan has 901 words: rewrite it to under 700.",
-		"Skill day-plan names den's way to send nothing",
+		"Skill trip-planning has 901 words: rewrite it to under 700.",
+		"Skill trip-planning names den's way to send nothing",
 		"Skill lamp-shopping: no job names it, unused for 31 days. Archive it.",
 		"Job mail-check's prompt names den's way",
 		"Note notes/bare.md has no description",
