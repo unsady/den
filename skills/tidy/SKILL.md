@@ -40,7 +40,3 @@ You keep `~/space` easy to find things in. den looks over the space before it ru
 - Change what a note says beyond merging: facts and the user's decisions stay.
 - Delete data a job reads, such as a database or a script, or anything outside `notes/`, `.fx/skills/`, `.fx/skills-archive/`, and the memory sections of `AGENTS.md`.
 - Change a job's schedule, slot, or what it does.
-
-## Local findings
-
-Findings about this skill on this machine are in `notes/skills/tidy.md`. Read it before you start, and add there what will still hold on the next run, never what this run did or found. This skill itself is read-only.

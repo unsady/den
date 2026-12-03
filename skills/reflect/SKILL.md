@@ -69,7 +69,3 @@ Sessions may have saved a skill or a finding already, so check before you add on
 - A story of what happened in one session.
 - Attempts that never worked. Save a method only when it succeeded.
 - What the user is busy with now, such as testing or building den. It is not who they are.
-
-## Local findings
-
-Findings about this skill on this machine are in `notes/skills/reflect.md`. Read it before you start, and add there what will still hold on the next run, never what this run did or found. This skill itself is read-only.
