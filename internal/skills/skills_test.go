@@ -1,4 +1,4 @@
-package main
+package skills
 
 import (
 	"os"
@@ -10,7 +10,7 @@ import (
 	"github.com/unsady/den/internal/jobs"
 )
 
-func TestSkillUses(t *testing.T) {
+func TestUses(t *testing.T) {
 	dir := t.TempDir()
 	now := time.Now()
 
@@ -38,12 +38,12 @@ func TestSkillUses(t *testing.T) {
 		{Name: "other", Prompt: "Use the news-digest skill."},
 	}
 
-	uses, err := skillUses(dir, used, list, now)
+	uses, err := Uses(dir, used, list, now)
 	if err != nil {
 		t.Fatal(err)
 	}
 
-	got := map[string]skillUse{}
+	got := map[string]Use{}
 	var order []string
 	for _, u := range uses {
 		got[u.Name] = u
