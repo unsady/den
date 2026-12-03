@@ -124,3 +124,22 @@ func TestRead(t *testing.T) {
 		t.Errorf("wrong sections: %+v", s.Sections)
 	}
 }
+
+func TestReview(t *testing.T) {
+	cfg := config.Config{State: t.TempDir()}
+	now := time.Now()
+	if !ReviewDue(cfg, now) {
+		t.Error("a first tidy reviews every line")
+	}
+	if err := Reviewed(cfg, now); err != nil {
+		t.Fatal(err)
+	}
+	if ReviewDue(cfg, now.Add(reviewDays*24*time.Hour-time.Hour)) || !ReviewDue(cfg, now.Add(reviewDays*24*time.Hour+time.Hour)) {
+		t.Error("want a review every reviewDays")
+	}
+
+	found := Findings(Space{Review: true, Changed: []string{"a1b2c3d"}})
+	if len(found) != 1 || !strings.HasPrefix(found[0], "Monthly review") {
+		t.Errorf("a review covers the changed lines too, got %q", found)
+	}
+}

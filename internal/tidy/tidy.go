@@ -8,6 +8,7 @@ package tidy
 import (
 	"context"
 	"fmt"
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -37,6 +38,29 @@ const (
 	describeTarget = 15
 	describeMax    = 20
 )
+
+// reviewDays is how often tidy checks every line of the memory and of the
+// findings about built-in skills, not only the new ones: a line can go stale
+// with no change to it, such as a tool said to fail after it was fixed.
+const reviewDays = 30
+
+// reviewStamp, in den's state, is when tidy last checked every line.
+const reviewStamp = "tidy-review"
+
+// ReviewDue says whether a full review is due.
+func ReviewDue(cfg config.Config, now time.Time) bool {
+	info, err := os.Stat(filepath.Join(cfg.State, reviewStamp))
+	return err != nil || now.Sub(info.ModTime()) > reviewDays*24*time.Hour
+}
+
+// Reviewed marks a full review done at now.
+func Reviewed(cfg config.Config, now time.Time) error {
+	path := filepath.Join(cfg.State, reviewStamp)
+	if err := os.WriteFile(path, nil, 0o600); err != nil {
+		return err
+	}
+	return os.Chtimes(path, now, now)
+}
 
 // unusedDays is how long a skill no job names waits before it is archived.
 const unusedDays = 30
@@ -71,6 +95,8 @@ type Space struct {
 	// but tidy's own, and Added the notes added since then.
 	Changed []string
 	Added   []string
+	// Review asks for a check of every line, not only the changed ones.
+	Review bool
 }
 
 // quietWord matches den's ways, past and present, to send nothing.
@@ -154,7 +180,10 @@ func Findings(s Space) []string {
 				sec.Name, sec.Words, sec.Limit, sec.Limit*85/100))
 		}
 	}
-	if len(s.Changed) > 0 {
+	switch {
+	case s.Review:
+		found = append(found, "Monthly review: check every line of the Soul, User, and Notes sections of AGENTS.md, and of the notes in notes/skills/.")
+	case len(s.Changed) > 0:
 		found = append(found, fmt.Sprintf("AGENTS.md changed since the last tidy: check the lines `git show %s -- AGENTS.md` added.",
 			strings.Join(s.Changed, " ")))
 	}

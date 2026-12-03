@@ -23,6 +23,7 @@ You keep `~/space` easy to find things in. den looks over the space before it ru
 - **A new note.** If an older note covers the same topic, merge them into one. Otherwise leave it.
 - **A memory section is over its limit.** Merge lines that say the same thing and delete stale ones, down to the size den names.
 - **AGENTS.md changed.** Read the lines the named commits added, and fix each that breaks den's rules for memory in `~/.fx/AGENTS.md`: a fact about the user in Soul, "he" or "she" for the user, a rule for one kind of task in User, which goes to that task's skill or note with the user's words and the date, or something other than the environment in Notes. Leave the lines that keep the rules, and lines the commits did not touch.
+- **Monthly review.** Check every line of the memory sections as above. Check a fact about the environment in Notes with a command where one can, such as `command -v node`, and fix or delete a line that no longer holds. In `notes/skills/`, delete a line the built-in skill now says itself, a claim that a tool does not work, and a record of what one run did or found.
 
 ## Then
 

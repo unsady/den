@@ -454,8 +454,10 @@ func (d *daemon) start(j jobs.Job) bool {
 // the run.
 func (d *daemon) run(j jobs.Job) jobs.Run {
 	log.Printf("job %s: started", j.Name)
+	review := false
 	if j.Name == tidyJob {
-		found, err := d.tidyFindings()
+		review = tidy.ReviewDue(d.cfg, time.Now())
+		found, err := d.tidyFindings(review)
 		if err != nil || len(found) == 0 {
 			return d.skip(j, err)
 		}
@@ -502,6 +504,12 @@ func (d *daemon) run(j jobs.Job) jobs.Run {
 		d.usage.Add("jobs", time.Now(), run.InputTokens, run.OutputTokens)
 	}
 
+	if review && run.Error == "" {
+		if err := tidy.Reviewed(d.cfg, run.Started); err != nil {
+			log.Printf("job %s: %v", j.Name, err)
+		}
+	}
+
 	if err := d.store.Finish(run); err != nil {
 		log.Printf("job %s: save run: %v", j.Name, err)
 	}
@@ -529,8 +537,9 @@ func (d *daemon) skip(j jobs.Job, err error) jobs.Run {
 }
 
 // tidyFindings lists what the nightly tidy has to do, given what changed
-// since its last run that did not fail.
-func (d *daemon) tidyFindings() ([]string, error) {
+// since its last run that did not fail, and a check of every line when
+// review says so.
+func (d *daemon) tidyFindings(review bool) ([]string, error) {
 	since := time.Now().Add(-7 * 24 * time.Hour)
 	runs, err := d.store.Runs(tidyJob, 20)
 	if err != nil {
@@ -568,6 +577,7 @@ func (d *daemon) tidyFindings() ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	space.Review = review
 	return tidy.Findings(space), nil
 }
 
