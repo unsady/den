@@ -12,6 +12,12 @@ release notes.
 - When an action waits for your Allow, den tells the agent how to go on right in its answer to the action, so the agent mentions den's question less often.
 - A finding about a built-in skill that something does not work is tried again once it is a week old, and deleted when it works.
 
+### Fixed
+
+- On the desktop, the input's border no longer blinks when you click a session's name in the feed.
+- On the desktop, the bottom of Notifications and other screens without an input is no longer darkened.
+- On screens without an input, such as Notifications, the button that goes down to the newest messages sits at the bottom instead of above the hidden input, on the desktop and the iPhone.
+
 ## v0.18.0
 
 ### Changed
