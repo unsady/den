@@ -16,6 +16,7 @@ release notes.
 
 - On the desktop, the input's border no longer blinks when you click a session's name in the feed.
 - On the desktop, the bottom of Notifications and other screens without an input is no longer darkened.
+- On screens without an input, such as Notifications, the button that goes down to the newest messages sits at the bottom instead of above the hidden input, on the desktop and the iPhone.
 
 ## v0.18.0
 
