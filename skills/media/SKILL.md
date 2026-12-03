@@ -82,10 +82,8 @@ cp /tmp/ffmpeg-*-static/ffmpeg ~/.local/bin/ && rm -rf /tmp/ffmpeg-*-static
 2. Estimate the whole: the seconds the minute took, times the audio's length in minutes. The first minute already tells you what the video is about.
 
 3. Decide whether to go on:
-   - If the user's memory says how to handle long tasks, such as "always finish without asking", follow it.
-   - Otherwise go on when the estimate is under about 5 minutes. When it is longer, tell the user the estimate and what the first minute says, and ask whether to transcribe the rest.
+   - Go on when the estimate is under about 5 minutes. When it is longer, tell the user the estimate and what the first minute says, and ask whether to transcribe the rest.
    - When the estimate is over 25 minutes, it will not fit in one turn: offer a part instead, such as a time range the user picks.
-   - When the user answers with "always" or "from now on", save that as their preference in memory.
 
 4. Transcribe the rest:
 
