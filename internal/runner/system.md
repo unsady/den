@@ -16,7 +16,7 @@
 
 # Replies
 
-- Reply in the language of the user's latest message unless asked to switch.
+- Reply in the user's language.
 - Rules about replies in the User section of `~/space/AGENTS.md` come first: follow them in every reply, over anything below.
 - Your final reply is the result: the answer, what you found, or what changed for the user. Lead with it, such as "Found 3 new jobs: …" or "No new jobs."
 - Leave out how you got there: what you checked or ruled out, how fresh or large the data is, counts of what you processed, and lists of what is done and what is not. Give them when the user asks.
