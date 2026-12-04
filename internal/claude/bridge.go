@@ -727,7 +727,7 @@ func userTurn(t turn) []byte {
 
 // start runs a new claude for a conversation.
 func (c *Claude) start(token string, req request, system, conv, key, resume string) (*session, error) {
-	if err := os.MkdirAll(ConfigDir(c.cfg), 0o700); err != nil {
+	if err := prepare(c.cfg); err != nil {
 		return nil, err
 	}
 	// Claude files its transcripts by working directory, so resuming
@@ -760,6 +760,10 @@ func (c *Claude) start(token string, req request, system, conv, key, resume stri
 		os.RemoveAll(dir)
 		return nil, err
 	}
+	if err := give(WorkDir(c.cfg), dir, mcpFile, systemFile); err != nil {
+		os.RemoveAll(dir)
+		return nil, err
+	}
 
 	bin := c.bin
 	if bin == "" {
@@ -779,6 +783,7 @@ func (c *Claude) start(token string, req request, system, conv, key, resume stri
 	cmd := exec.Command(bin, args...)
 	cmd.Dir = WorkDir(c.cfg)
 	cmd.Env = c.Env(token)
+	runAs(cmd)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr
 	stdin, err := cmd.StdinPipe()

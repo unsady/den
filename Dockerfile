@@ -84,7 +84,10 @@ RUN printf '%s\n' 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.
 RUN git config --system url."http://127.0.0.1:4300/".insteadOf https://github.com/ && \
     git config --system --add url."http://127.0.0.1:4300/".insteadOf git@github.com:
 
+# claude, the Claude Pro/Max bridge, runs as its own user: the agent must not
+# read the token in its environment, and it needs no root.
 RUN useradd --create-home --uid 1000 --shell /bin/bash agent && \
+    useradd --system --no-create-home --home-dir /var/lib/den/claude/config --shell /usr/sbin/nologin claude && \
     mkdir -p /var/lib/den /run/den
 
 COPY --from=build /out/den /usr/local/bin/den

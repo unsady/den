@@ -78,7 +78,8 @@ func (c *Claude) Install(ctx context.Context) error {
 	if !ok {
 		return fmt.Errorf("Claude has no build for %s", runtime.GOARCH)
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	// claude's user runs the binary but cannot change it.
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 
@@ -126,7 +127,7 @@ func download(ctx context.Context, url, path, sum string) (int64, error) {
 	}
 
 	part := path + ".part"
-	f, err := os.OpenFile(part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o700)
+	f, err := os.OpenFile(part, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o755)
 	if err != nil {
 		return 0, err
 	}
@@ -157,7 +158,7 @@ func download(ctx context.Context, url, path, sum string) (int64, error) {
 func (c *Claude) Env(token string) []string {
 	return []string{
 		"PATH=/usr/local/bin:/usr/bin:/bin",
-		"HOME=" + filepath.Join(c.cfg.State, "claude"),
+		"HOME=" + ConfigDir(c.cfg),
 		"LANG=C.UTF-8",
 		"CLAUDE_CODE_OAUTH_TOKEN=" + token,
 		"CLAUDE_CONFIG_DIR=" + ConfigDir(c.cfg),
@@ -188,17 +189,20 @@ func (c *Claude) Check(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, checkTimeout)
 	defer cancel()
 
-	if err := os.MkdirAll(ConfigDir(c.cfg), 0o700); err != nil {
+	if err := prepare(c.cfg); err != nil {
 		return err
 	}
-	// claude runs as root, and git, which it runs, looks for a repository
-	// in every folder above: under /tmp the agent could plant one whose
-	// configuration runs its commands.
+	// git, which claude runs, looks for a repository in every folder
+	// above: under /tmp the agent could plant one whose configuration runs
+	// its commands.
 	dir, err := os.MkdirTemp(filepath.Dir(ConfigDir(c.cfg)), "check-")
 	if err != nil {
 		return err
 	}
 	defer os.RemoveAll(dir)
+	if err := give(dir); err != nil {
+		return err
+	}
 
 	bin := c.bin
 	if bin == "" {
@@ -208,6 +212,7 @@ func (c *Claude) Check(ctx context.Context) error {
 		"--setting-sources", "", "--strict-mcp-config", "--model", "haiku", "Reply with OK.")
 	cmd.Dir = dir
 	cmd.Env = c.Env(token)
+	runAs(cmd)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
