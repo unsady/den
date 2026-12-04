@@ -30,11 +30,20 @@ func sessionsCommand(cfg config.Config, args []string) error {
 			return err
 		}
 
-		stats, err := sessions.Export(cfg.Sessions, cfg.Archive, *force)
+		var runs []string
+		if err := client.New(cfg).Do(http.MethodGet, "/sessions/runs", nil, &runs); err != nil {
+			return err
+		}
+		jobRuns := make(map[string]bool, len(runs))
+		for _, id := range runs {
+			jobRuns[id] = true
+		}
+
+		stats, err := sessions.Export(cfg.Sessions, cfg.Archive, jobRuns, *force)
 		if err != nil {
 			return err
 		}
-		fmt.Printf("exported %d sessions to %s (%d unchanged, %d empty)\n", stats.Written, cfg.Archive, stats.Unchanged, stats.Skipped)
+		fmt.Printf("exported %d sessions to %s (%d unchanged, %d empty, %d removed, %d unreadable)\n", stats.Written, cfg.Archive, stats.Unchanged, stats.Skipped, stats.Removed, stats.Failed)
 		return nil
 
 	case "recent":

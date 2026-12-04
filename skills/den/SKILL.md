@@ -48,10 +48,9 @@ Confirm with the user before you add a recurring job they did not ask for. After
 
 ## Look up an earlier conversation
 
-Past sessions are exported as markdown to `$DEN_ARCHIVE`, one file per session named `YYYY/MM/DD-HHMM-title-id.md`. Refresh the export first, then search:
+Past sessions are kept as markdown in `$DEN_ARCHIVE`, which den updates after every turn: one file per session named `YYYY/MM/DD-HHMM-title-id.md`, with job runs under `jobs/`.
 
 ```bash
-den sessions export
 rg -il "invoice" "$DEN_ARCHIVE"
 rg -i -C3 "invoice" "$DEN_ARCHIVE/2026/11"
 ```

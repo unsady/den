@@ -40,7 +40,8 @@ The agent's files live in that folder on your computer. den's state and secrets 
     AGENTS.md            memory: the user and the environment
     .fx/skills/          the skills the agent writes
     notes/               lasting results, one file per topic
-  archive/               past sessions as markdown
+  archive/               past sessions as markdown, kept current by den
+    jobs/                job runs
   inbox/                 photos and files from the chat
 ```
 

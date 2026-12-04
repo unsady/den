@@ -254,6 +254,7 @@ func Serve(cfg config.Config) error {
 
 	go d.loop()
 	go d.backups()
+	go d.exports()
 	d.wg.Go(func() { d.chat.Run(ctx) })
 	go push.New(cfg).Run(ctx, d.events)
 	go func() {
