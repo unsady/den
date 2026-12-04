@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,6 +19,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/unsady/den/internal/atomicfile"
 )
 
 // Stats counts what one export did.
@@ -25,6 +28,8 @@ type Stats struct {
 	Written   int
 	Unchanged int
 	Skipped   int
+	Removed   int
+	Failed    int
 }
 
 type indexEntry struct {
@@ -53,9 +58,14 @@ type exported struct {
 
 const stateFile = ".export-state.json"
 
-// Export writes every changed root session under sessionsDir to archiveDir.
-// force rewrites sessions that have not changed.
-func Export(sessionsDir, archiveDir string, force bool) (Stats, error) {
+// jobsDir holds job runs apart, so a search of the user's conversations can
+// leave them out.
+const jobsDir = "jobs"
+
+// Export writes every changed root session under sessionsDir to archiveDir,
+// job runs under its jobs folder, and removes the files of sessions fx no
+// longer has. force rewrites sessions that have not changed.
+func Export(sessionsDir, archiveDir string, jobRuns map[string]bool, force bool) (Stats, error) {
 	var stats Stats
 
 	index, err := readIndex(filepath.Join(sessionsDir, "index.jsonl"))
@@ -80,22 +90,28 @@ func Export(sessionsDir, archiveDir string, force bool) (Stats, error) {
 			continue
 		}
 
+		rel := fileName(entry)
+		if jobRuns[id] {
+			rel = filepath.Join(jobsDir, rel)
+		}
 		prev, seen := state[id]
-		if seen && !force && prev.Mtime == info.ModTime().UnixNano() {
+		if seen && !force && prev.Mtime == info.ModTime().UnixNano() && prev.Path == rel {
 			stats.Unchanged++
 			continue
 		}
 
+		// One unreadable log must not keep the rest of the archive stale.
 		doc, _, err := render(logPath, entry, 0)
 		if err != nil {
-			return stats, fmt.Errorf("session %s: %w", id, err)
+			log.Printf("export: session %s: %v", id, err)
+			stats.Failed++
+			continue
 		}
 		if doc == "" {
 			stats.Skipped++
 			continue
 		}
 
-		rel := fileName(entry)
 		path := filepath.Join(archiveDir, rel)
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return stats, err
@@ -113,11 +129,25 @@ func Export(sessionsDir, archiveDir string, force bool) (Stats, error) {
 		stats.Written++
 	}
 
+	// An empty index more likely means fx's file is missing than that
+	// every session is gone, so the archive stays.
+	for id, prev := range state {
+		if _, ok := index[id]; ok || len(index) == 0 {
+			continue
+		}
+		if err := os.Remove(filepath.Join(archiveDir, prev.Path)); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return stats, err
+		}
+		delete(state, id)
+		stats.Removed++
+	}
+
 	data, _ := json.MarshalIndent(state, "", "  ")
 	if err := os.MkdirAll(archiveDir, 0o755); err != nil {
 		return stats, err
 	}
-	return stats, os.WriteFile(statePath, data, 0o644)
+	// A state cut short by a stop would leave renamed sessions twice.
+	return stats, atomicfile.Write(statePath, data, 0o644)
 }
 
 // readIndex returns the last entry of each live session in fx's index.
