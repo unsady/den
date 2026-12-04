@@ -12,9 +12,11 @@ release notes.
 - The nightly reflection no longer saves workarounds for what one model could not do, such as reading text in an image, or methods that send your files to an outside service you did not choose.
 - When an action waits for your Allow, den tells the agent how to go on right in its answer to the action, so the agent mentions den's question less often.
 - A finding about a built-in skill that something does not work is tried again once it is a week old, and deleted when it works.
+- The Claude Pro/Max bridge runs claude as its own `claude` user instead of root; it still cannot reach the agent, and the agent cannot read its token.
 
 ### Fixed
 
+- With Claude, a picture the agent opened with a tool no longer restarts Claude on the next message, which had lost the picture, its thinking and the prompt cache.
 - On the desktop, the input's border no longer blinks when you click a session's name in the feed.
 - On the desktop, the bottom of Notifications and other screens without an input is no longer darkened.
 - On screens without an input, such as Notifications, the button that goes down to the newest messages sits at the bottom instead of above the hidden input, on the desktop and the iPhone.

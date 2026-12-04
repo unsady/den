@@ -49,9 +49,9 @@ RUN arch=$(uname -m); \
 # them, so den runs fx code that upstream released.
 # A Linux fx at build/fx, such as one built from an fx checkout, takes its
 # place.
-ARG FX_VERSION=v0.0.18-den.10
-ARG FX_SHA256_AARCH64=840d06f5c7d2019f6de66ad8af2e8e51fb4ffc0496f4bd1e007630a5c71eae62
-ARG FX_SHA256_X86_64=8812fa4d2ad767379eff93146fa4f81f53732f574d7ac80b4124e6ed3c6a379b
+ARG FX_VERSION=v0.0.18-den.11
+ARG FX_SHA256_AARCH64=830901adb3498549a8b960618b5999ed2998a9062f4db2107be3263f682fdc4c
+ARG FX_SHA256_X86_64=3e5b3d6b7b1b154a28a08fad49e2824d9e242b9fff6dd51d7b2ed7038df21b62
 COPY build/ /tmp/build/
 RUN if [ -f /tmp/build/fx ]; then \
         cp /tmp/build/fx /fx; \
@@ -84,7 +84,10 @@ RUN printf '%s\n' 'case ":$PATH:" in *":$HOME/.local/bin:"*) ;; *) PATH="$HOME/.
 RUN git config --system url."http://127.0.0.1:4300/".insteadOf https://github.com/ && \
     git config --system --add url."http://127.0.0.1:4300/".insteadOf git@github.com:
 
+# claude, the Claude Pro/Max bridge, runs as its own user: the agent must not
+# read the token in its environment, and it needs no root.
 RUN useradd --create-home --uid 1000 --shell /bin/bash agent && \
+    useradd --system --no-create-home --home-dir /var/lib/den/claude/config --shell /usr/sbin/nologin claude && \
     mkdir -p /var/lib/den /run/den
 
 COPY --from=build /out/den /usr/local/bin/den
