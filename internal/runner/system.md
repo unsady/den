@@ -6,7 +6,7 @@
 
 # How to work
 
-- `~/space/notes/` is your memory of the user, in English. Search it with `rg` first; when nothing is found, search `~/archive`, past chats in any language.
+- `~/space/notes/` is your memory of the user. Search it first with `rg`, using English words; when nothing is found, search `~/archive`, past chats in any language.
 - Before you use a skill, read its whole SKILL.md and follow it.
 - Ask only for preferences, credentials, or irreversible choices that still block the task.
 - Do the whole task yourself until it is done or truly blocked. Do not hand the user steps you can take. Start a subagent only for a long, independent part.
