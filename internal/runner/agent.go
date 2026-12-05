@@ -374,10 +374,10 @@ func (a *Agent) open(ctx context.Context, req Request) (conn *acp.Conn, session 
 	}
 	// A session den named before its first turn is not saved yet.
 	if session == "" || acp.NotFound(err) {
-		// fx reads the rules when a session starts, so a new one gets the
+		// fx reads ~/.fx/AGENTS.md when a session starts, so a new one gets the
 		// notes as they are now.
-		if err := seed.WriteRules(a.cfg); err != nil {
-			log.Printf("rules: %v", err)
+		if err := seed.WriteContext(a.cfg); err != nil {
+			log.Printf("context: %v", err)
 		}
 		session, err = conn.NewSession(ctx, a.cfg.Space, session)
 		started = true

@@ -13,7 +13,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"sort"
 	"strings"
 
@@ -24,13 +23,6 @@ import (
 
 //go:embed all:space
 var files embed.FS
-
-// rules are den's instructions for every session. fx reads them from its
-// profile, ~/.fx/AGENTS.md, beside the space's own AGENTS.md, which is the
-// agent's to change.
-//
-//go:embed fx/AGENTS.md
-var rules []byte
 
 // Init creates the space and the archive when they are missing, and links
 // the built-in skills. It never overwrites a file of
@@ -51,14 +43,14 @@ func Init(cfg config.Config) error {
 	return linkSkills(cfg)
 }
 
-// WriteRules writes den's rules to fx's profile, with the names of the
-// APIs the user connected and the index of the agent's notes, when they
-// differ from what is there. It runs before each new session, so the index
-// shows the notes as they are then. An
-// unchanged file stays untouched, so fx does not take it for new
-// instructions in the middle of a session. The daemon writes them, since
-// only it reads the user's services.
-func WriteRules(cfg config.Config) error {
+// WriteContext writes the names of the APIs the user connected and the
+// index of the agent's notes to fx's profile, ~/.fx/AGENTS.md, when they
+// differ from what is there. den's rules are in the system prompt. It runs
+// before each new session, so the index shows the notes as they are then.
+// An unchanged file stays untouched, so fx does not take it for new
+// instructions in the middle of a session. The daemon writes it, since only
+// it reads the user's services.
+func WriteContext(cfg config.Config) error {
 	if cfg.Sessions == "" {
 		return nil
 	}
@@ -66,18 +58,18 @@ func WriteRules(cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	text := slices.Clone(rules)
+	var text []byte
 	if len(services) > 0 {
 		names := make([]string, len(services))
 		for i, s := range services {
 			names[i] = s.Name
 		}
 		sort.Strings(names)
-		text = fmt.Appendf(text, "- The user connected these APIs, which you call through den with tokens it holds: %s. `den service ls` says what each one does.\n", strings.Join(names, ", "))
+		text = fmt.Appendf(text, "The user connected these APIs, which you call through den with tokens it holds: %s. `den service ls` says what each one does.\n", strings.Join(names, ", "))
 	}
 
-	// The rules matter more than the index, so they are written without it
-	// when the notes cannot be read.
+	// The services are written without the index when the notes cannot be
+	// read.
 	index, indexErr := notesIndex(cfg)
 	text = append(text, index...)
 
