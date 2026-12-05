@@ -69,7 +69,7 @@ func Notes(cfg config.Config) ([]Note, error) {
 }
 
 // notesIndex lists the notes in the space with what each holds, as a
-// section for den's rules. It is empty when there are no notes.
+// section of ~/.fx/AGENTS.md. It is empty when there are no notes.
 func notesIndex(cfg config.Config) (string, error) {
 	notes, err := Notes(cfg)
 	if err != nil || len(notes) == 0 {

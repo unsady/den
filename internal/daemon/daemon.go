@@ -135,8 +135,8 @@ func Serve(cfg config.Config) error {
 		log.Printf("agent home: %v", err)
 	}
 	initSpace(ctx, cfg)
-	if err := seed.WriteRules(cfg); err != nil {
-		log.Printf("rules: %v", err)
+	if err := seed.WriteContext(cfg); err != nil {
+		log.Printf("context: %v", err)
 	}
 	go func() {
 		if err := transcribe.Prepare(ctx, cfg); err != nil {

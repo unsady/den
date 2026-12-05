@@ -90,18 +90,18 @@ func git(t *testing.T, dir string, args ...string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestWriteRules(t *testing.T) {
+func TestWriteContext(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.Config{
 		State:    filepath.Join(dir, "state"),
 		Sessions: filepath.Join(dir, ".fx", "sessions", "v2"),
 	}
 	path := filepath.Join(dir, ".fx", "AGENTS.md")
-	if err := WriteRules(cfg); err != nil {
+	if err := WriteContext(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if have, _ := os.ReadFile(path); string(have) != string(rules) {
-		t.Fatalf("rules %q", have)
+	if have, _ := os.ReadFile(path); len(have) != 0 {
+		t.Fatalf("context %q", have)
 	}
 
 	// An unchanged file is left alone; a changed one is restored.
@@ -109,17 +109,17 @@ func TestWriteRules(t *testing.T) {
 	if err := os.Chtimes(path, old, old); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteRules(cfg); err != nil {
+	if err := WriteContext(cfg); err != nil {
 		t.Fatal(err)
 	}
 	if info, _ := os.Stat(path); !info.ModTime().Equal(old) {
 		t.Fatal("an unchanged file was written again")
 	}
 	write(t, path, "changed by the agent\n")
-	if err := WriteRules(cfg); err != nil {
+	if err := WriteContext(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if have, _ := os.ReadFile(path); string(have) != string(rules) {
+	if have, _ := os.ReadFile(path); len(have) != 0 {
 		t.Fatalf("not restored: %q", have)
 	}
 
@@ -128,16 +128,16 @@ func TestWriteRules(t *testing.T) {
 	if err := fetch.SaveCustom(cfg, []fetch.Custom{{Name: "news", Host: "news.example.com", Ask: fetch.AskWrites}, {Name: "crm", Host: "crm.example.com", Ask: fetch.AskWrites}}); err != nil {
 		t.Fatal(err)
 	}
-	if err := WriteRules(cfg); err != nil {
+	if err := WriteContext(cfg); err != nil {
 		t.Fatal(err)
 	}
 	have, _ := os.ReadFile(path)
-	if !strings.HasSuffix(string(have), "these APIs, which you call through den with tokens it holds: crm, news. `den service ls` says what each one does.\n") {
-		t.Fatalf("rules %q", have)
+	if string(have) != "The user connected these APIs, which you call through den with tokens it holds: crm, news. `den service ls` says what each one does.\n" {
+		t.Fatalf("context %q", have)
 	}
 }
 
-func TestWriteRulesListsNotes(t *testing.T) {
+func TestWriteContextListsNotes(t *testing.T) {
 	dir := t.TempDir()
 	cfg := config.Config{
 		State:    filepath.Join(dir, "state"),
@@ -156,7 +156,7 @@ func TestWriteRulesListsNotes(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := WriteRules(cfg); err != nil {
+	if err := WriteContext(cfg); err != nil {
 		t.Fatal(err)
 	}
 	have, _ := os.ReadFile(filepath.Join(dir, ".fx", "AGENTS.md"))
@@ -167,6 +167,6 @@ func TestWriteRulesListsNotes(t *testing.T) {
 		"- notes/long.md: " + strings.TrimSpace(strings.Repeat("word ", 24)) + "…\n" +
 		"- notes/trips.md: Planned trips and bookings\n"
 	if !strings.HasSuffix(string(have), want) {
-		t.Fatalf("rules end with %q", string(have)[len(rules)-1:])
+		t.Fatalf("context %q", have)
 	}
 }

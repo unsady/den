@@ -67,7 +67,7 @@ func Reviewed(cfg config.Config, now time.Time) error {
 const unusedDays = 30
 
 // Section is a section of the memory with its size in words and the limit
-// den's rules set for it in seed/fx/AGENTS.md.
+// den's rules set for it in runner/system.md.
 type Section struct {
 	Name  string
 	Words int

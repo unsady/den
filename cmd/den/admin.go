@@ -357,7 +357,7 @@ func serviceCommand(cfg config.Config, args []string) error {
 		if err := fetch.SaveCustom(cfg, append(list, s)); err != nil {
 			return err
 		}
-		if err := seed.WriteRules(cfg); err != nil {
+		if err := seed.WriteContext(cfg); err != nil {
 			fmt.Fprintf(os.Stderr, "den could not tell the agent about it: %v\n", err)
 		}
 		fmt.Printf("added %s: den sends its token to https://%s and %s\n", s.Name, s.Host, askText(s.Ask))
@@ -381,7 +381,7 @@ func serviceCommand(cfg config.Config, args []string) error {
 		if err := fetch.SaveCustom(cfg, kept); err != nil {
 			return err
 		}
-		if err := seed.WriteRules(cfg); err != nil {
+		if err := seed.WriteContext(cfg); err != nil {
 			fmt.Fprintf(os.Stderr, "den could not tell the agent about it: %v\n", err)
 		}
 		os.Remove(filepath.Join(cfg.Secrets, args[1]+"_token"))
