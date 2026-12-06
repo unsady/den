@@ -110,11 +110,12 @@ var connectChoices = []choice{
 	{"codex", "a ChatGPT Plus or Pro subscription", "codex"},
 	{"grok", "a SuperGrok subscription", "grok"},
 	{"claude", "a Claude Pro or Max subscription", "claude"},
+	{"typesafe", "a TypeSafe API key, for den map with Jev", "typesafe"},
 }
 
 func chooseConnect() (string, error) {
 	if !terminal() {
-		return "", errors.New("connect google, codex, grok, claude, or mail")
+		return "", errors.New("connect google, codex, grok, claude, mail, or typesafe")
 	}
 	return choose("What to connect?", connectChoices, "mail")
 }

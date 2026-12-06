@@ -18,6 +18,7 @@ import (
 	"github.com/unsady/den/internal/google"
 	"github.com/unsady/den/internal/grok"
 	"github.com/unsady/den/internal/mail"
+	"github.com/unsady/den/internal/models"
 )
 
 // account is a way to pay for den's model that setup offers by name, so a
@@ -199,8 +200,10 @@ func hostConnect(c hostConfig, args []string) error {
 		return connectHost(c, "grok", grok.Redirect, "Grok")
 	case "claude":
 		return connectClaude(c)
+	case models.TypeSafe:
+		return connectTypeSafe(c)
 	}
-	return fmt.Errorf("den connects google, codex, grok, claude, or mail, not %q", args[0])
+	return fmt.Errorf("den connects google, codex, grok, claude, mail, or typesafe, not %q", args[0])
 }
 
 // connectClaude takes the token that `claude setup-token` makes. Its
@@ -262,6 +265,19 @@ func parseSize(s string) (int64, bool) {
 		return 0, false
 	}
 	return int64(n * float64(unit)), true
+}
+
+// connectTypeSafe takes a TypeSafe API key for den map with Jev.
+func connectTypeSafe(c hostConfig) error {
+	key, err := ask("TypeSafe API key: ", true)
+	if err != nil {
+		return err
+	}
+	if err := step("Checking the key", func(context.Context) error { return insideQuiet(c, key, "connect", models.TypeSafe) }); err != nil {
+		return err
+	}
+	done("TypeSafe connected")
+	return nil
 }
 
 func connectMail(c hostConfig) error {

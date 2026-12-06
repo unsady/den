@@ -59,6 +59,8 @@ A job runs on the chat's main model or on the second one. Jobs name only which o
 
 The setup adds one account, and `/model` in Telegram picks any of its models. `den login <provider>` adds another or changes its key, and its models appear in `/model`. `den connect codex` signs in to a ChatGPT subscription in your browser for its Codex models; `den connect grok` does the same for a Grok subscription. den keeps the tokens and refreshes them; the agent gets only a stand-in. `den connect claude` takes the token that `claude setup-token` from Claude Code prints, for a Claude Pro or Max subscription: den runs Anthropic's own `claude` command as the model and keeps the token from the agent. Each conversation runs a `claude` process of about 250 MB, so give den's container 2G when you use it.
 
+`den connect typesafe` takes a TypeSafe API key for Jev, a model that answers typed questions, such as a choice among a few verdicts, with the probability of each answer. Only `den map --model typesafe` uses it, not the chat; den keeps the key from the agent too.
+
 fx reaches every provider through den's proxy, which also measures each request. `den stats` shows how long each provider stayed silent before the first token, whether the answer stalled, how fast it wrote, and what failed, and the agent reads the same numbers when you ask it why it was slow today.
 
 ## Skills and memory

@@ -372,3 +372,41 @@ func TestGrok(t *testing.T) {
 		t.Errorf("answer %+v", got[1])
 	}
 }
+
+func TestTypeSafe(t *testing.T) {
+	questions := `{"verdict":{"type":"choice","criteria":{"apply":"fits","no":"does not"}}}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Model     string          `json:"model"`
+			State     json.RawMessage `json:"state"`
+			Questions json.RawMessage `json:"questions"`
+		}
+		json.NewDecoder(r.Body).Decode(&req)
+		// An object item stays an object, and a text item a string.
+		state := string(req.State)
+		if r.URL.Path != "/typesafe/systemone" || req.Model != "jev-latest" || string(req.Questions) != questions ||
+			(state != `{"id":"a","text":"Go job"}` && state != `"plain"`) {
+			t.Errorf("request %s %s %s %s", r.URL.Path, req.Model, req.State, req.Questions)
+		}
+		if r.Header.Get("X-Opencode-Session") != "" {
+			t.Errorf("headers %v", r.Header)
+		}
+		fmt.Fprint(w, `{"model":"jev-1.14.0","answers":{"verdict":{"type":"choice","choice":"apply","confidence":0.9,"probabilities":{"apply":0.95,"no":0.05}}},"usage":{"input_tokens":1000,"output_tokens":3}}`)
+	}))
+	defer srv.Close()
+	use(t, srv)
+
+	out := filepath.Join(t.TempDir(), "out.jsonl")
+	sum, err := Run(context.Background(), Options{Provider: "typesafe", Model: "jev-latest", Questions: json.RawMessage(questions)}, strings.NewReader("{\"id\":\"a\",\"text\":\"Go job\"}\n\"plain\"\n"), out)
+	if err != nil || sum.Answered != 2 || sum.Values["verdict"]["apply"] != 2 || sum.Input != 2000 || sum.Cost < 0.00008 || sum.Cost > 0.000086 {
+		t.Fatalf("summary %+v, %v", sum, err)
+	}
+	got := results(t, out)
+	var answer map[string]struct {
+		Choice     string  `json:"choice"`
+		Confidence float64 `json:"confidence"`
+	}
+	if json.Unmarshal(got[1].Answer, &answer) != nil || answer["verdict"].Choice != "apply" || answer["verdict"].Confidence != 0.9 || string(got[1].ID) != `"a"` {
+		t.Errorf("answer %+v", got[1])
+	}
+}

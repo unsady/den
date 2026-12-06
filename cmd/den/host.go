@@ -52,7 +52,8 @@ Usage:
   den connect grok              Connect a Grok subscription for Grok models
   den connect claude            Connect a Claude Pro or Max subscription
   den connect mail              Connect a mailbox with an app password
-  den disconnect google | codex | grok | claude | mail
+  den connect typesafe          Connect a TypeSafe API key for den map with Jev
+  den disconnect google | codex | grok | claude | mail | typesafe
   den secret set <name> | ls | rm <name>
                                 Keep a secret, such as github_token; asks for it
   den backup setup              Back den up every 6 hours and before each update, to a

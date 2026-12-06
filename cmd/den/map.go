@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"os/signal"
@@ -30,6 +31,7 @@ import (
 func mapCommand(cfg config.Config, args []string) error {
 	fs := flag.NewFlagSet("map", flag.ContinueOnError)
 	prompt := fs.String("p", "", "the instructions for every item, or @file to read them")
+	questions := fs.String("questions", "", "TypeSafe's typed questions for every item, as JSON or @file, with --model typesafe")
 	model := fs.String("model", "", "provider/model, or a model of fx's provider; fx's model when empty")
 	out := fs.String("out", "", "where to write the answers; <items>.out.jsonl when empty")
 	workers := fs.Int("workers", 4, fmt.Sprintf("how many items to ask about at once, up to %d", maxWorkers))
@@ -40,22 +42,27 @@ func mapCommand(cfg config.Config, args []string) error {
 	if err != nil {
 		return err
 	}
-	if len(rest) != 1 || *prompt == "" {
-		return errors.New("map needs -p with the instructions and one JSONL file of items")
-	}
-
-	instructions := *prompt
-	if path, ok := strings.CutPrefix(instructions, "@"); ok {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		instructions = string(data)
-	}
-
 	provider, err := mapProvider(fxsettings.Path(cfg), *model)
 	if err != nil {
 		return err
+	}
+
+	var instructions string
+	var typed json.RawMessage
+	if provider.name == models.TypeSafe {
+		if len(rest) != 1 || *questions == "" || *prompt != "" {
+			return errors.New("map with TypeSafe needs --questions instead of -p, and one JSONL file of items")
+		}
+		if typed, instructions, err = mapQuestions(*questions); err != nil {
+			return err
+		}
+	} else {
+		if len(rest) != 1 || *prompt == "" || *questions != "" {
+			return errors.New("map needs -p with the instructions and one JSONL file of items; --questions works only with --model typesafe")
+		}
+		if instructions, err = readArg(*prompt); err != nil {
+			return err
+		}
 	}
 
 	if *workers > maxWorkers {
@@ -121,6 +128,7 @@ func mapCommand(cfg config.Config, args []string) error {
 		Model:        provider.model,
 		Effort:       *effort,
 		Instructions: instructions,
+		Questions:    typed,
 		Workers:      *workers,
 		Resume:       *resume,
 		Wait:         5 * time.Second,
@@ -131,6 +139,34 @@ func mapCommand(cfg config.Config, args []string) error {
 	sum, err := mapper.Run(ctx, opts, bytes.NewReader(data), *out)
 	printMapSummary(os.Stdout, *out, provider, sum)
 	return err
+}
+
+// readArg reads @file, or returns arg as it is.
+func readArg(arg string) (string, error) {
+	path, ok := strings.CutPrefix(arg, "@")
+	if !ok {
+		return arg, nil
+	}
+	data, err := os.ReadFile(path)
+	return string(data), err
+}
+
+// mapQuestions reads TypeSafe's questions, an object of questions by name,
+// and describes them for the user's question about the run: their names on
+// the first line, then the questions.
+func mapQuestions(arg string) (json.RawMessage, string, error) {
+	text, err := readArg(arg)
+	if err != nil {
+		return nil, "", err
+	}
+	var questions map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &questions); err != nil || len(questions) == 0 {
+		return nil, "", errors.New(`--questions takes a JSON object of questions by name, such as {"verdict": {"type": "choice", "criteria": {"yes": "...", "no": "..."}}}`)
+	}
+	names := slices.Sorted(maps.Keys(questions))
+	var compact bytes.Buffer
+	json.Compact(&compact, []byte(text))
+	return json.RawMessage(compact.Bytes()), "Questions: " + strings.Join(names, ", ") + "\n" + text, nil
 }
 
 // mapProgress prints how far a run is for the agent, and has den show it
@@ -187,6 +223,15 @@ var subscriptions = []struct{ name, title, example string }{
 // named with its model, so a run does not spend the subscription on its
 // strongest model by default.
 func mapProvider(settingsPath, model string) (mapTarget, error) {
+	// TypeSafe is no provider of fx's: den map alone asks it.
+	if m, ok := strings.CutPrefix(model+"/", models.TypeSafe+"/"); ok {
+		m = strings.TrimSuffix(m, "/")
+		if m == "" {
+			m = "jev-latest"
+		}
+		return mapTarget{models.TypeSafe, m}, nil
+	}
+
 	for _, sub := range subscriptions {
 		if m, ok := strings.CutPrefix(model, sub.name+"/"); ok {
 			if m == "" {

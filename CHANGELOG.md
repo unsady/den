@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Added
+
+- `den map --model typesafe --questions @file` asks TypeSafe's Jev typed questions about each item, such as a choice among verdicts, and writes each answer with its probabilities. `den connect typesafe` keeps the API key, which the agent does not see.
+
 ### Changed
 
 - The agent looks for what you told it in its notes first, with English words, and in past chats only when the notes have nothing. Its rules now live in one system prompt, shorter, without repeats and stale lines.

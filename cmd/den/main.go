@@ -37,6 +37,8 @@ Usage:
   den map -p <instructions>|@<file> [--model <provider/model>] [--out <file>] [--workers 6] [--resume] <items.jsonl>
                                 Ask a cheap model about each line in its own short
                                 request and write one JSON answer per item
+  den map --model typesafe[/<model>] --questions <JSON>|@<file> [--out <file>] [--workers 6] [--resume] <items.jsonl>
+                                Ask TypeSafe's Jev typed questions about each line
   den sessions export [--force] Write fx sessions as markdown into the archive
   den sessions recent [--since 24h] [--after <file>]
                                 What the user wrote since then, with the replies,
@@ -65,9 +67,11 @@ Usage:
   den login [--model <id>] [--base-url <url>] <provider>
                                 Sign the agent in to a model provider with the key
                                 on stdin, which stays with den (root only)
-  den connect google | mail     Connect Google over stdio, or a mailbox from the
-                                account on stdin (root only)
-  den disconnect google | mail
+  den connect google | mail | typesafe
+                                Connect Google over stdio, a mailbox from the
+                                account on stdin, or TypeSafe with its key on
+                                stdin (root only)
+  den disconnect google | mail | typesafe
   den app token | unpair        Make a token for one more device and print it with
                                 the pin of den's certificate, or forget them all
                                 (root only)
