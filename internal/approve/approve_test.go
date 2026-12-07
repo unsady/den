@@ -47,7 +47,7 @@ func TestAsk(t *testing.T) {
 		}
 	}
 	a := New(cfg)
-	q := Question{Text: "Post it?", What: "crm: POST /api/deals", Rule: "fetch crm POST /api/deals"}
+	q := Question{Text: "Post it?", What: "crm: POST /api/deals", Source: "crm", Rule: "fetch crm POST /api/deals"}
 
 	ask := func(outcome string) error {
 		done := make(chan error, 1)
@@ -115,7 +115,7 @@ func TestAsk(t *testing.T) {
 	}
 
 	rules := a.Rules()
-	if len(rules) != 1 || rules[0].Label != "crm: POST /api/deals" {
+	if len(rules) != 1 || rules[0].Label != "crm: POST /api/deals" || rules[0].Source != "crm" {
 		t.Fatalf("rules %+v", rules)
 	}
 	if _, ok := a.Forget(rules[0].ID()); !ok || len(a.Rules()) != 0 {
@@ -170,7 +170,25 @@ func TestAsk(t *testing.T) {
 		t.Fatalf("asked within the hour: %q", got)
 	default:
 	}
+	// The hour shows among the hours until taken back, and then den asks.
+	hours := a.Hours()
+	if len(hours) != 1 || hours[0].Label != "crm: POST /api/a" || hours[0].Until.IsZero() {
+		t.Fatalf("hours %+v", hours)
+	}
+	if _, ok := a.Forget(hours[0].ID()); !ok || len(a.Hours()) != 0 {
+		t.Fatal("forget kept the hour")
+	}
+	go a.Ask(context.Background(), other)
+	got = <-sent
+	if !strings.HasPrefix(got, "Patch it?") {
+		t.Fatalf("after taking the hour back: %q", got)
+	}
+	_, id, _ = strings.Cut(strings.Fields(got)[2], ":")
+	a.Answer(id, ForHour)
 	time.Sleep(150 * time.Millisecond)
+	if hours := a.Hours(); len(hours) != 0 {
+		t.Fatalf("an hour that ended: %+v", hours)
+	}
 	go a.Ask(context.Background(), other)
 	if got := <-sent; !strings.HasPrefix(got, "Patch it?") {
 		t.Fatalf("after the hour: %q", got)
