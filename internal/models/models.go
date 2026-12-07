@@ -257,6 +257,9 @@ func (m *Models) load(name string) (provider, error) {
 	}
 	data, err := os.ReadFile(filepath.Join(m.cfg.Secrets, "provider_"+name))
 	if err != nil || json.Unmarshal(data, &p) != nil || p.Key == "" {
+		if name == TypeSafe {
+			return p, errors.New("den has no TypeSafe key: the user connects it with den connect typesafe on their computer")
+		}
 		return p, fmt.Errorf("den has no key for the provider %q: sign in with fx login", name)
 	}
 	return p, nil

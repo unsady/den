@@ -37,7 +37,10 @@ type Options struct {
 	Effort string
 	// Instructions are the question each item is answered against.
 	Instructions string
-	Workers      int
+	// Questions are the typed questions a decision model answers about each
+	// item, instead of Instructions.
+	Questions json.RawMessage
+	Workers   int
 	// Resume keeps answers already in the output file and asks only for the
 	// rest.
 	Resume bool
@@ -310,6 +313,13 @@ const (
 	grok  = "grok"
 )
 
+// typesafe is TypeSafe's System One API, which takes typed questions about
+// a state instead of a chat and answers each with a choice or a number.
+const typesafe = models.TypeSafe
+
+// jevPrice is Jev's list price per input token in dollars; output is free.
+const jevPrice = 0.042 / 1e6
+
 // Effort is the reasoning effort a request to provider asks for when the
 // run names none: low for Codex, which needs one and suits one item with
 // it, and the provider's own default otherwise.
@@ -323,8 +333,11 @@ func Effort(provider, effort string) string {
 // endpoint is where den's proxy takes the provider's requests.
 func (o Options) endpoint() string {
 	path := "chat/completions"
-	if o.Provider == codex || o.Provider == grok {
+	switch o.Provider {
+	case codex, grok:
 		path = "responses"
+	case typesafe:
+		path = "systemone"
 	}
 	return Proxy + "/" + o.Provider + "/" + path
 }
@@ -372,6 +385,18 @@ func (a asker) ask(ctx context.Context, item string) (text string, use usage, re
 			req["reasoning"] = map[string]string{"effort": effort}
 		}
 		body, _ = json.Marshal(req)
+	case typesafe:
+		// The item is the state the questions are about: a JSON object as
+		// it is, so its fields stay apart, and any other line as text.
+		var state any = item
+		if json.Valid([]byte(item)) {
+			state = json.RawMessage(item)
+		}
+		body, _ = json.Marshal(map[string]any{
+			"model":     a.opts.Model,
+			"state":     state,
+			"questions": a.opts.Questions,
+		})
 	default:
 		chat := map[string]any{
 			"model":       a.opts.Model,
@@ -398,6 +423,8 @@ func (a asker) ask(ctx context.Context, item string) (text string, use usage, re
 		req.Header.Set("OpenAI-Beta", "responses=experimental")
 		req.Header.Set("originator", "den")
 		req.Header.Set("session-id", a.session)
+	case typesafe:
+		// System One takes no session or cache headers.
 	case grok:
 		// den's proxy adds the subscription's own headers with its token;
 		// these say which model and conversation the request is for, as
@@ -433,8 +460,11 @@ func (a asker) ask(ctx context.Context, item string) (text string, use usage, re
 		return "", use, retry, fmt.Errorf("HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(data[:min(len(data), 300)])))
 	}
 
-	if a.opts.Provider == codex || a.opts.Provider == grok {
+	switch a.opts.Provider {
+	case codex, grok:
 		return events(a.opts.Provider, data)
+	case typesafe:
+		return answers(data)
 	}
 
 	var out struct {
@@ -449,6 +479,24 @@ func (a asker) ask(ctx context.Context, item string) (text string, use usage, re
 		return "", out.Usage, true, errors.New("the provider's answer has no reply")
 	}
 	return out.Choices[0].Message.Content, out.Usage, false, nil
+}
+
+// answers reads System One's answer: the answers by question, as they are,
+// and the input tokens, the only ones it charges for.
+func answers(data []byte) (text string, use usage, retry bool, err error) {
+	var out struct {
+		Answers json.RawMessage `json:"answers"`
+		Usage   struct {
+			Input  int `json:"input_tokens"`
+			Output int `json:"output_tokens"`
+		} `json:"usage"`
+	}
+	if err := json.Unmarshal(data, &out); err != nil || len(out.Answers) == 0 {
+		return "", use, true, errors.New("TypeSafe's answer has no answers")
+	}
+	use.Prompt, use.Completion = out.Usage.Input, out.Usage.Output
+	use.Cost = float64(out.Usage.Input) * jevPrice
+	return string(out.Answers), use, false, nil
 }
 
 // input is an item as the Responses API takes it.
@@ -572,8 +620,8 @@ func previous(path string) map[int]Result {
 }
 
 // values counts the answers' short top-level strings and booleans that take
-// few values, so a summary shows such as how many items each verdict got,
-// and not each item's reason.
+// few values, and Jev's choices, so a summary shows such as how many items
+// each verdict got, and not each item's reason.
 func values(results []Result) map[string]map[string]int {
 	counts := map[string]map[string]int{}
 	for _, r := range results {
@@ -588,6 +636,12 @@ func values(results []Result) map[string]map[string]int {
 				s = v
 			case bool:
 				s = fmt.Sprint(v)
+			case map[string]any:
+				choice, ok := v["choice"].(string)
+				if !ok {
+					continue
+				}
+				s = choice
 			default:
 				continue
 			}

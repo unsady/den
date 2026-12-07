@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Added
+
+- `den map` asks decision models typed questions about each item with `--questions`, such as a choice among verdicts, and writes each answer with its probabilities. `den connect typesafe` connects the first, TypeSafe's Jev, and keeps its key from the agent; `den about` tells the agent which decision models it has.
+
 ### Changed
 
 - The agent looks for what you told it in its notes first, with English words, and in past chats only when the notes have nothing. Its rules now live in one system prompt, shorter, without repeats and stale lines.

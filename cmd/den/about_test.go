@@ -24,6 +24,14 @@ func TestAboutText(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, got)
 		}
 	}
+	if strings.Contains(got, "Decision") {
+		t.Errorf("decision models without any:\n%s", got)
+	}
+
+	a.Decision = []string{"typesafe/jev-latest"}
+	if got := aboutText(a, "v1.0.0", "/home/agent", "/home/agent/space"); !strings.Contains(got, "Decision models, for den map --questions: typesafe/jev-latest.\n") {
+		t.Errorf("no decision models in\n%s", got)
+	}
 }
 
 func TestModelsText(t *testing.T) {

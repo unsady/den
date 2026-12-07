@@ -193,8 +193,18 @@ func connectCommand(cfg config.Config, args []string) error {
 		}
 		fmt.Printf("connected %s\n", a.Address)
 		return nil
+	case models.TypeSafe:
+		key, err := io.ReadAll(io.LimitReader(os.Stdin, 64<<10))
+		if err != nil {
+			return err
+		}
+		if err := models.New(cfg).ConnectTypeSafe(context.Background(), string(key)); err != nil {
+			return err
+		}
+		fmt.Println("connected TypeSafe")
+		return nil
 	}
-	return fmt.Errorf("den connects google, codex, grok, claude, or mail, not %q", service)
+	return fmt.Errorf("den connects google, codex, grok, claude, mail, or typesafe, not %q", service)
 }
 
 // connectGoogle signs in over stdio: it prints the sign-in address as
@@ -292,8 +302,10 @@ func disconnectCommand(cfg config.Config, args []string) error {
 		return claude.New(cfg).Disconnect()
 	case "mail":
 		return os.Remove(filepath.Join(cfg.Secrets, mail.File))
+	case models.TypeSafe:
+		return models.New(cfg).DisconnectTypeSafe()
 	}
-	return fmt.Errorf("den disconnects google, codex, grok, claude, or mail, not %q", service)
+	return fmt.Errorf("den disconnects google, codex, grok, claude, mail, or typesafe, not %q", service)
 }
 
 // serviceCommand adds, lists, and removes the APIs den sends a token to.

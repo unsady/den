@@ -49,6 +49,21 @@ jq -c 'select(.answer.verdict == "defect") | {id, reason: .answer.reason}' .data
 
 If a run stops, `--resume` asks only about the items without an answer. The model is fx's own unless the user names one: `--model opencode-go/claude-haiku-5-5`. A ChatGPT, Grok, or Claude subscription works when you name its model, such as `--model codex/gpt-6-luna`, `--model grok/grok-4.5`, or `--model claude/haiku`; take a small one, since every item spends the subscription. `den models <words>` finds a model, such as `den models haiku`.
 
+## Decision models: typed questions
+
+`den about` lists the decision models the user connected, if any. A decision model answers typed questions with the probability of each answer instead of following instructions; it writes no text, so it cannot extract a field or give a reason. Ask one with `den map --model <decision model> --questions @file` instead of `-p`, an object of questions by name:
+
+```json
+{
+  "verdict": {"type": "choice", "instructions": "Does this review report a defect of the lamp?", "criteria": {"defect": "Something is broken or failing.", "none": "Price, taste, or praise."}},
+  "safety": {"type": "noul", "instructions": "Does the review describe a fire, shock, or burn?"}
+}
+```
+
+- `choice` picks one of its `criteria`, named with what each means; `noul` is the probability of yes, from 0 to 1; `score` rates on `criteria`, a list of levels from lowest to highest.
+- Each item, the whole JSON line, is what the questions are about.
+- The answer holds each question's answer: `.answer.verdict.choice`, `.answer.verdict.confidence`, `.answer.safety.noul`. Treat a low confidence as unclear instead of asking for an `unclear` choice.
+
 ## 4. Check before you trust it
 
 Spot-check a few answers of each value against their items, and check any quotes are really in the item. Look at the items you would act on yourself.

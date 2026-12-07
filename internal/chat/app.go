@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/unsady/den/internal/events"
+	"github.com/unsady/den/internal/models"
 	"github.com/unsady/den/internal/notify"
 	"github.com/unsady/den/internal/runner"
 	"github.com/unsady/den/internal/store"
@@ -290,6 +291,8 @@ type About struct {
 	// Second is the model of the jobs set to it, nil without one.
 	Second    *Model   `json:"second,omitempty"`
 	Providers []string `json:"providers"`
+	// Decision are the decision models den map can ask, as provider/model.
+	Decision []string `json:"decision,omitempty"`
 }
 
 // About reads the chat's models and the one session runs on.
@@ -303,7 +306,7 @@ func (c *Chat) About(ctx context.Context, session string) (About, error) {
 	main, second := c.mainModel(), c.second()
 	c.mu.Unlock()
 
-	a := About{Main: c.describe(provider, model, main.Effort), Providers: setup.Providers}
+	a := About{Main: c.describe(provider, model, main.Effort), Providers: setup.Providers, Decision: models.Decision(c.cfg)}
 	if second != nil {
 		m := c.describe(second.Provider, second.Model, second.Effort)
 		a.Second = &m
