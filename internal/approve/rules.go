@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -25,7 +26,8 @@ const (
 	keptActions = 500
 )
 
-// Rule is a kind of action the user allowed for good.
+// Rule is a kind of action the user allowed for good, or for an hour when
+// Until is set.
 type Rule struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
@@ -33,11 +35,20 @@ type Rule struct {
 	// such as "Gmail", for the apps to group the rules by.
 	Source string    `json:"source,omitempty"`
 	Added  time.Time `json:"added"`
+	// Until is when a rule allowed for an hour ends; den does not keep
+	// such rules on disk.
+	Until time.Time `json:"-"`
 }
 
 // ID names the rule briefly, for a button.
 func (r Rule) ID() string {
-	sum := sha256.Sum256([]byte(r.Key))
+	key := r.Key
+	// An hour's scope can be the key of a rule for good, as mail to one
+	// address is: its own ID keeps them apart.
+	if !r.Until.IsZero() {
+		key = "hour " + key
+	}
+	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:])[:12]
 }
 
@@ -56,11 +67,36 @@ func (a *Asker) Rules() []Rule {
 	return a.loadRules()
 }
 
-// Forget removes the rule with id and returns it, or false when there is
-// none.
+// Hours returns the scopes the user allowed for an hour that have not
+// ended, the one that ends first first.
+func (a *Asker) Hours() []Rule {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	now := time.Now()
+	var list []Rule
+	for scope, r := range a.hours {
+		if !now.Before(r.Until) {
+			delete(a.hours, scope)
+			continue
+		}
+		list = append(list, r)
+	}
+	slices.SortFunc(list, func(a, b Rule) int { return a.Until.Compare(b.Until) })
+	return list
+}
+
+// Forget removes the rule with id, for good or for an hour, and returns it,
+// or false when there is none.
 func (a *Asker) Forget(id string) (Rule, bool) {
 	a.mu.Lock()
 	defer a.mu.Unlock()
+
+	for scope, r := range a.hours {
+		if r.ID() == id {
+			delete(a.hours, scope)
+			return r, true
+		}
+	}
 
 	rules := a.loadRules()
 	for i, r := range rules {

@@ -123,9 +123,12 @@ func (f *fakeChat) ChooseSecondEffort(context.Context, string) error { return ni
 type fakeAsker struct {
 	answers []string
 	rules   []approve.Rule
+	hours   []approve.Rule
 }
 
 func (f *fakeAsker) Rules() []approve.Rule { return f.rules }
+
+func (f *fakeAsker) Hours() []approve.Rule { return f.hours }
 
 func (f *fakeAsker) Forget(id string) (approve.Rule, bool) {
 	for i, r := range f.rules {
@@ -328,9 +331,16 @@ func TestServer(t *testing.T) {
 
 	rule := approve.Rule{Key: "fetch crm PATCH /api/deals/*", Label: "crm: PATCH /api/deals/*", Source: "crm"}
 	a.rules = []approve.Rule{rule}
-	if status, body := call("GET", "/rules", token, ""); status != http.StatusOK || !strings.Contains(body, `"id":"`+rule.ID()+`","label":"crm: PATCH /api/deals/*","source":"crm"`) {
-		t.Fatalf("rules: %d %s", status, body)
+	hour := approve.Rule{Key: "mail to anna@example.com", Label: "Mail to anna@example.com", Until: time.Date(2026, 12, 7, 15, 0, 0, 0, time.UTC)}
+	a.hours = []approve.Rule{hour}
+	status, listed := call("GET", "/rules", token, "")
+	if status != http.StatusOK || !strings.Contains(listed, `"id":"`+rule.ID()+`","label":"crm: PATCH /api/deals/*","source":"crm"`) {
+		t.Fatalf("rules: %d %s", status, listed)
 	}
+	if !strings.Contains(listed, `"id":"`+hour.ID()+`","label":"Mail to anna@example.com","added":"0001-01-01T00:00:00Z","until":"2026-12-07T15:00:00Z"`) || strings.Count(listed, `"until"`) != 1 {
+		t.Fatalf("hours: %s", listed)
+	}
+	a.hours = nil
 	if status, _ := call("DELETE", "/rules/"+rule.ID(), token, ""); status != http.StatusNoContent || len(a.rules) != 0 {
 		t.Fatalf("forget: %d %v", status, a.rules)
 	}

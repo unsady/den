@@ -9,7 +9,7 @@ release notes.
 ### Added
 
 - `den map` asks decision models typed questions about each item with `--questions`, such as a choice among verdicts, and writes each answer with its probabilities. `den connect typesafe` connects the first, TypeSafe's Jev, and keeps its key from the agent; `den about` tells the agent which decision models it has.
-- The desktop and iPhone apps list the kinds of request you allowed with Always under Allowed in the menu, grouped by where they go, and take one back, so den asks about it again.
+- The desktop and iPhone apps list the kinds of request you allowed with Always or for an hour under Allowed in the menu, grouped by where they go, and take one back, so den asks about it again.
 
 ### Changed
 

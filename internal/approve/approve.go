@@ -118,8 +118,9 @@ type Asker struct {
 
 	mu      sync.Mutex
 	pending map[string]*question
-	// hours are when each scope the user allowed for an hour ends.
-	hours map[string]time.Time
+	// hours are the scopes the user allowed for an hour, by scope, each
+	// with when it ends.
+	hours map[string]Rule
 	// later counts the questions asked with Later that still wait.
 	later sync.WaitGroup
 }
@@ -132,7 +133,7 @@ func (a *Asker) before(q Question) string {
 	}
 	if q.Scope != "" {
 		a.mu.Lock()
-		until := a.hours[q.Scope]
+		until := a.hours[q.Scope].Until
 		a.mu.Unlock()
 		if time.Now().Before(until) {
 			return ByHour
@@ -160,7 +161,7 @@ func (a *Asker) Pending() []events.Event {
 }
 
 func New(cfg config.Config) *Asker {
-	return &Asker{cfg: cfg, Wait: 15 * time.Minute, Hour: time.Hour, pending: map[string]*question{}, hours: map[string]time.Time{}}
+	return &Asker{cfg: cfg, Wait: 15 * time.Minute, Hour: time.Hour, pending: map[string]*question{}, hours: map[string]Rule{}}
 }
 
 // Ask sends the question with Allow and Deny buttons, and Always when it
@@ -358,7 +359,8 @@ func (a *Asker) Answer(id, outcome string) (string, bool) {
 			outcome = Allowed
 		} else {
 			a.mu.Lock()
-			a.hours[p.Scope] = time.Now().Add(a.Hour)
+			now := time.Now()
+			a.hours[p.Scope] = Rule{Key: p.Scope, Label: cmp.Or(p.ScopeLabel, p.What), Source: p.Source, Added: now, Until: now.Add(a.Hour)}
 			a.mu.Unlock()
 		}
 	}

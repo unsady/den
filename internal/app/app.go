@@ -77,6 +77,7 @@ type Asker interface {
 	Pending() []events.Event
 	Answer(id, outcome string) (string, bool)
 	Rules() []approve.Rule
+	Hours() []approve.Rule
 	Forget(id string) (approve.Rule, bool)
 }
 
@@ -727,18 +728,24 @@ func (s *Server) Handler() http.Handler {
 		reply(w, map[string]string{"text": text})
 	})
 
-	// The kinds of action the user allowed for good, oldest first; deleting
-	// one has den ask about that kind again.
+	// The kinds of action the user allowed for good, oldest first, then
+	// those allowed for an hour, with when each ends; deleting one has den
+	// ask about that kind again.
 	mux.HandleFunc("GET /rules", func(w http.ResponseWriter, r *http.Request) {
 		type rule struct {
-			ID     string    `json:"id"`
-			Label  string    `json:"label"`
-			Source string    `json:"source,omitempty"`
-			Added  time.Time `json:"added"`
+			ID     string     `json:"id"`
+			Label  string     `json:"label"`
+			Source string     `json:"source,omitempty"`
+			Added  time.Time  `json:"added"`
+			Until  *time.Time `json:"until,omitempty"`
 		}
 		list := []rule{}
-		for _, r := range s.ask.Rules() {
-			list = append(list, rule{ID: r.ID(), Label: r.Label, Source: r.Source, Added: r.Added})
+		for _, r := range append(s.ask.Rules(), s.ask.Hours()...) {
+			var until *time.Time
+			if !r.Until.IsZero() {
+				until = &r.Until
+			}
+			list = append(list, rule{ID: r.ID(), Label: r.Label, Source: r.Source, Added: r.Added, Until: until})
 		}
 		reply(w, list)
 	})
