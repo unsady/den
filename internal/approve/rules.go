@@ -9,6 +9,7 @@ import (
 	"log"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/unsady/den/internal/atomicfile"
@@ -26,9 +27,12 @@ const (
 
 // Rule is a kind of action the user allowed for good.
 type Rule struct {
-	Key   string    `json:"key"`
-	Label string    `json:"label"`
-	Added time.Time `json:"added"`
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	// Source names where the action goes in a word, as its question did,
+	// such as "Gmail", for the apps to group the rules by.
+	Source string    `json:"source,omitempty"`
+	Added  time.Time `json:"added"`
 }
 
 // ID names the rule briefly, for a button.
@@ -82,7 +86,7 @@ func (a *Asker) allowed(key string) bool {
 	return false
 }
 
-func (a *Asker) allow(key, label string) error {
+func (a *Asker) allow(key, label, source string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	rules := a.loadRules()
@@ -91,7 +95,7 @@ func (a *Asker) allow(key, label string) error {
 			return nil
 		}
 	}
-	return a.saveRules(append(rules, Rule{Key: key, Label: label, Added: time.Now()}))
+	return a.saveRules(append(rules, Rule{Key: key, Label: label, Source: source, Added: time.Now()}))
 }
 
 // loadRules reads the rules. The caller holds a.mu.
@@ -100,6 +104,13 @@ func (a *Asker) loadRules() []Rule {
 	data, err := os.ReadFile(filepath.Join(a.cfg.State, rulesFile))
 	if err == nil {
 		json.Unmarshal(data, &rules)
+	}
+	// Rules from before den kept the source have none; den map's own are
+	// known by their key.
+	for i, r := range rules {
+		if r.Source == "" && strings.HasPrefix(r.Key, "map ") {
+			rules[i].Source = "den map"
+		}
 	}
 	return rules
 }

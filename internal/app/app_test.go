@@ -326,9 +326,9 @@ func TestServer(t *testing.T) {
 		t.Fatalf("gone question: %d", status)
 	}
 
-	rule := approve.Rule{Key: "fetch crm PATCH /api/deals/*", Label: "crm: PATCH /api/deals/*"}
+	rule := approve.Rule{Key: "fetch crm PATCH /api/deals/*", Label: "crm: PATCH /api/deals/*", Source: "crm"}
 	a.rules = []approve.Rule{rule}
-	if status, body := call("GET", "/rules", token, ""); status != http.StatusOK || !strings.Contains(body, `"id":"`+rule.ID()+`","label":"crm: PATCH /api/deals/*"`) {
+	if status, body := call("GET", "/rules", token, ""); status != http.StatusOK || !strings.Contains(body, `"id":"`+rule.ID()+`","label":"crm: PATCH /api/deals/*","source":"crm"`) {
 		t.Fatalf("rules: %d %s", status, body)
 	}
 	if status, _ := call("DELETE", "/rules/"+rule.ID(), token, ""); status != http.StatusNoContent || len(a.rules) != 0 {

@@ -365,7 +365,7 @@ func (a *Asker) Answer(id, outcome string) (string, bool) {
 	if outcome == Always {
 		if p.Rule == "" {
 			outcome = Allowed
-		} else if err := a.allow(p.Rule, cmp.Or(p.Label, p.What)); err != nil {
+		} else if err := a.allow(p.Rule, cmp.Or(p.Label, p.What), p.Source); err != nil {
 			log.Printf("approve: %v", err)
 		}
 	}

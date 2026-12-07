@@ -731,13 +731,14 @@ func (s *Server) Handler() http.Handler {
 	// one has den ask about that kind again.
 	mux.HandleFunc("GET /rules", func(w http.ResponseWriter, r *http.Request) {
 		type rule struct {
-			ID    string    `json:"id"`
-			Label string    `json:"label"`
-			Added time.Time `json:"added"`
+			ID     string    `json:"id"`
+			Label  string    `json:"label"`
+			Source string    `json:"source,omitempty"`
+			Added  time.Time `json:"added"`
 		}
 		list := []rule{}
 		for _, r := range s.ask.Rules() {
-			list = append(list, rule{ID: r.ID(), Label: r.Label, Added: r.Added})
+			list = append(list, rule{ID: r.ID(), Label: r.Label, Source: r.Source, Added: r.Added})
 		}
 		reply(w, list)
 	})

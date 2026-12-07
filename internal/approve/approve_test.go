@@ -47,7 +47,7 @@ func TestAsk(t *testing.T) {
 		}
 	}
 	a := New(cfg)
-	q := Question{Text: "Post it?", What: "crm: POST /api/deals", Rule: "fetch crm POST /api/deals"}
+	q := Question{Text: "Post it?", What: "crm: POST /api/deals", Source: "crm", Rule: "fetch crm POST /api/deals"}
 
 	ask := func(outcome string) error {
 		done := make(chan error, 1)
@@ -115,7 +115,7 @@ func TestAsk(t *testing.T) {
 	}
 
 	rules := a.Rules()
-	if len(rules) != 1 || rules[0].Label != "crm: POST /api/deals" {
+	if len(rules) != 1 || rules[0].Label != "crm: POST /api/deals" || rules[0].Source != "crm" {
 		t.Fatalf("rules %+v", rules)
 	}
 	if _, ok := a.Forget(rules[0].ID()); !ok || len(a.Rules()) != 0 {
