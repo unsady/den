@@ -37,7 +37,7 @@ type Options struct {
 	Effort string
 	// Instructions are the question each item is answered against.
 	Instructions string
-	// Questions are the typed questions TypeSafe's Jev answers about each
+	// Questions are the typed questions a decision model answers about each
 	// item, instead of Instructions.
 	Questions json.RawMessage
 	Workers   int

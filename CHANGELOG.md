@@ -8,7 +8,7 @@ release notes.
 
 ### Added
 
-- `den map --model typesafe --questions @file` asks TypeSafe's Jev typed questions about each item, such as a choice among verdicts, and writes each answer with its probabilities. `den connect typesafe` keeps the API key, which the agent does not see.
+- `den map` asks decision models typed questions about each item with `--questions`, such as a choice among verdicts, and writes each answer with its probabilities. `den connect typesafe` connects the first, TypeSafe's Jev, and keeps its key from the agent; `den about` tells the agent which decision models it has.
 
 ### Changed
 

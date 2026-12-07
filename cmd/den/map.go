@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,7 +32,7 @@ import (
 func mapCommand(cfg config.Config, args []string) error {
 	fs := flag.NewFlagSet("map", flag.ContinueOnError)
 	prompt := fs.String("p", "", "the instructions for every item, or @file to read them")
-	questions := fs.String("questions", "", "TypeSafe's typed questions for every item, as JSON or @file, with --model typesafe")
+	questions := fs.String("questions", "", "typed questions for every item, as JSON or @file, for a decision model that den about lists")
 	model := fs.String("model", "", "provider/model, or a model of fx's provider; fx's model when empty")
 	out := fs.String("out", "", "where to write the answers; <items>.out.jsonl when empty")
 	workers := fs.Int("workers", 4, fmt.Sprintf("how many items to ask about at once, up to %d", maxWorkers))
@@ -49,16 +50,16 @@ func mapCommand(cfg config.Config, args []string) error {
 
 	var instructions string
 	var typed json.RawMessage
-	if provider.name == models.TypeSafe {
+	if _, ok := models.Decides(provider.name); ok {
 		if len(rest) != 1 || *questions == "" || *prompt != "" {
-			return errors.New("map with TypeSafe needs --questions instead of -p, and one JSONL file of items")
+			return errors.New("a decision model takes --questions instead of -p, and one JSONL file of items")
 		}
 		if typed, instructions, err = mapQuestions(*questions); err != nil {
 			return err
 		}
 	} else {
 		if len(rest) != 1 || *prompt == "" || *questions != "" {
-			return errors.New("map needs -p with the instructions and one JSONL file of items; --questions works only with --model typesafe")
+			return errors.New("map needs -p with the instructions and one JSONL file of items; --questions works only with a decision model, which den about lists")
 		}
 		if instructions, err = readArg(*prompt); err != nil {
 			return err
@@ -151,7 +152,7 @@ func readArg(arg string) (string, error) {
 	return string(data), err
 }
 
-// mapQuestions reads TypeSafe's questions, an object of questions by name,
+// mapQuestions reads typed questions, an object of questions by name,
 // and describes them for the user's question about the run: their names on
 // the first line, then the questions.
 func mapQuestions(arg string) (json.RawMessage, string, error) {
@@ -223,13 +224,12 @@ var subscriptions = []struct{ name, title, example string }{
 // named with its model, so a run does not spend the subscription on its
 // strongest model by default.
 func mapProvider(settingsPath, model string) (mapTarget, error) {
-	// TypeSafe is no provider of fx's: den map alone asks it.
-	if m, ok := strings.CutPrefix(model+"/", models.TypeSafe+"/"); ok {
-		m = strings.TrimSuffix(m, "/")
-		if m == "" {
-			m = "jev-latest"
+	// A decision model's provider is no provider of fx's: den map alone
+	// asks it.
+	if p, m, _ := strings.Cut(model, "/"); p != "" {
+		if def, ok := models.Decides(p); ok {
+			return mapTarget{p, cmp.Or(m, def)}, nil
 		}
-		return mapTarget{models.TypeSafe, m}, nil
 	}
 
 	for _, sub := range subscriptions {

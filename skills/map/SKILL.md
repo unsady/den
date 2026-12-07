@@ -49,9 +49,9 @@ jq -c 'select(.answer.verdict == "defect") | {id, reason: .answer.reason}' .data
 
 If a run stops, `--resume` asks only about the items without an answer. The model is fx's own unless the user names one: `--model opencode-go/claude-haiku-5-5`. A ChatGPT, Grok, or Claude subscription works when you name its model, such as `--model codex/gpt-6-luna`, `--model grok/grok-4.5`, or `--model claude/haiku`; take a small one, since every item spends the subscription. `den models <words>` finds a model, such as `den models haiku`.
 
-## Jev: typed questions
+## Decision models: typed questions
 
-When the user connected TypeSafe (`den connect typesafe`), `den map --model typesafe` asks its Jev model typed questions instead of instructions. Jev picks an answer and gives its probability; it writes no text, so it cannot extract a field or give a reason. Pass the questions, an object of questions by name, with `--questions @file`:
+`den about` lists the decision models the user connected, if any. A decision model answers typed questions with the probability of each answer instead of following instructions; it writes no text, so it cannot extract a field or give a reason. Ask one with `den map --model <decision model> --questions @file` instead of `-p`, an object of questions by name:
 
 ```json
 {

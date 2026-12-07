@@ -44,6 +44,9 @@ func aboutText(a chat.About, version, home, space string) string {
 		b.WriteString("No second model: jobs with --slot second run on the main one.\n")
 	}
 	fmt.Fprintf(&b, "Providers: %s. `den models <words>` lists their models.\n", strings.Join(a.Providers, ", "))
+	if len(a.Decision) > 0 {
+		fmt.Fprintf(&b, "Decision models, for den map --questions: %s.\n", strings.Join(a.Decision, ", "))
+	}
 	return b.String()
 }
 

@@ -5,11 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+
+	"github.com/unsady/den/internal/config"
 )
 
 // TypeSafe names TypeSafe's System One API, whose Jev model answers typed
@@ -17,6 +21,29 @@ import (
 // key without a provider in fx's settings, and the proxy serves it like
 // any provider's.
 const TypeSafe = "typesafe"
+
+// decision are the providers of decision models, which answer typed
+// questions with probabilities instead of chatting, each with its default
+// model. Only den map asks them, with --questions.
+var decision = map[string]string{TypeSafe: "jev-latest"}
+
+// Decides says whether provider serves decision models, and its default.
+func Decides(provider string) (model string, ok bool) {
+	model, ok = decision[provider]
+	return model, ok
+}
+
+// Decision lists the decision models of the providers the user connected,
+// as provider/model.
+func Decision(cfg config.Config) []string {
+	var list []string
+	for _, name := range slices.Sorted(maps.Keys(decision)) {
+		if _, err := os.Stat(filepath.Join(cfg.Secrets, "provider_"+name)); err == nil {
+			list = append(list, name+"/"+decision[name])
+		}
+	}
+	return list
+}
 
 // typesafeAPI is the API's address; tests change it.
 var typesafeAPI = "https://api.typesafe.ai/v1"

@@ -37,8 +37,9 @@ Usage:
   den map -p <instructions>|@<file> [--model <provider/model>] [--out <file>] [--workers 6] [--resume] <items.jsonl>
                                 Ask a cheap model about each line in its own short
                                 request and write one JSON answer per item
-  den map --model typesafe[/<model>] --questions <JSON>|@<file> [--out <file>] [--workers 6] [--resume] <items.jsonl>
-                                Ask TypeSafe's Jev typed questions about each line
+  den map --model <decision model> --questions <JSON>|@<file> [--out <file>] [--workers 6] [--resume] <items.jsonl>
+                                Ask a decision model, which den about lists, typed
+                                questions about each line
   den sessions export [--force] Write fx sessions as markdown into the archive
   den sessions recent [--since 24h] [--after <file>]
                                 What the user wrote since then, with the replies,
