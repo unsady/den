@@ -76,6 +76,8 @@ type Chat interface {
 type Asker interface {
 	Pending() []events.Event
 	Answer(id, outcome string) (string, bool)
+	Rules() []approve.Rule
+	Forget(id string) (approve.Rule, bool)
 }
 
 // Drop deletes a session and returns the HTTP status that suits its error.
@@ -723,6 +725,29 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		reply(w, map[string]string{"text": text})
+	})
+
+	// The kinds of action the user allowed for good, oldest first; deleting
+	// one has den ask about that kind again.
+	mux.HandleFunc("GET /rules", func(w http.ResponseWriter, r *http.Request) {
+		type rule struct {
+			ID    string    `json:"id"`
+			Label string    `json:"label"`
+			Added time.Time `json:"added"`
+		}
+		list := []rule{}
+		for _, r := range s.ask.Rules() {
+			list = append(list, rule{ID: r.ID(), Label: r.Label, Added: r.Added})
+		}
+		reply(w, list)
+	})
+
+	mux.HandleFunc("DELETE /rules/{id}", func(w http.ResponseWriter, r *http.Request) {
+		if _, found := s.ask.Forget(r.PathValue("id")); !found {
+			fail(w, http.StatusNotFound, errors.New("that rule is already gone"))
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
 	})
 
 	mux.HandleFunc("GET /results", func(w http.ResponseWriter, r *http.Request) {

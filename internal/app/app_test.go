@@ -120,7 +120,22 @@ func (f *fakeChat) ChooseSecond(context.Context, string, string) error { return 
 
 func (f *fakeChat) ChooseSecondEffort(context.Context, string) error { return nil }
 
-type fakeAsker struct{ answers []string }
+type fakeAsker struct {
+	answers []string
+	rules   []approve.Rule
+}
+
+func (f *fakeAsker) Rules() []approve.Rule { return f.rules }
+
+func (f *fakeAsker) Forget(id string) (approve.Rule, bool) {
+	for i, r := range f.rules {
+		if r.ID() == id {
+			f.rules = append(f.rules[:i:i], f.rules[i+1:]...)
+			return r, true
+		}
+	}
+	return approve.Rule{}, false
+}
 
 func (f *fakeAsker) Pending() []events.Event {
 	return []events.Event{{Type: events.Ask, ID: "q1", What: "Send mail"}}
@@ -309,6 +324,21 @@ func TestServer(t *testing.T) {
 	}
 	if status, _ := call("POST", "/questions/q2", token, `{"answer":"deny"}`); status != http.StatusGone {
 		t.Fatalf("gone question: %d", status)
+	}
+
+	rule := approve.Rule{Key: "fetch crm PATCH /api/deals/*", Label: "crm: PATCH /api/deals/*"}
+	a.rules = []approve.Rule{rule}
+	if status, body := call("GET", "/rules", token, ""); status != http.StatusOK || !strings.Contains(body, `"id":"`+rule.ID()+`","label":"crm: PATCH /api/deals/*"`) {
+		t.Fatalf("rules: %d %s", status, body)
+	}
+	if status, _ := call("DELETE", "/rules/"+rule.ID(), token, ""); status != http.StatusNoContent || len(a.rules) != 0 {
+		t.Fatalf("forget: %d %v", status, a.rules)
+	}
+	if status, _ := call("DELETE", "/rules/"+rule.ID(), token, ""); status != http.StatusNotFound {
+		t.Fatalf("forget again: %d", status)
+	}
+	if status, body := call("GET", "/rules", token, ""); status != http.StatusOK || strings.TrimSpace(body) != "[]" {
+		t.Fatalf("no rules: %d %s", status, body)
 	}
 
 	if status, _ := call("GET", "/sessions/..", token, ""); status == http.StatusOK {
