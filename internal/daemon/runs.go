@@ -46,6 +46,7 @@ func (d *daemon) runStarted(run, session, label string, total int) {
 		d.wg.Add(1)
 		go d.showRuns()
 	}
+	d.wakeRuns()
 }
 
 // runProgress keeps how far a run is. It returns false for a run den does
@@ -61,12 +62,23 @@ func (d *daemon) runProgress(run string, done, total, failed int) bool {
 	return ok
 }
 
-// runEnded takes a run off the message.
+// runEnded takes a run off the message, before den tells the agent what
+// came of it.
 func (d *daemon) runEnded(run string) {
 	d.mu.Lock()
 	delete(d.maps, run)
 	d.mapsChanged = true
 	d.mu.Unlock()
+	d.wakeRuns()
+}
+
+// wakeRuns has showRuns show the runs now. Only progress waits for the
+// next edit: a run's start and end are rare.
+func (d *daemon) wakeRuns() {
+	select {
+	case d.mapsWake <- struct{}{}:
+	default:
+	}
 }
 
 // showRuns keeps the app's lines and the Telegram message up to date while
@@ -105,7 +117,7 @@ func (d *daemon) showRuns() {
 				}
 			}
 			shown = lines
-			id = d.showRunsIn(id, d.telegramRuns(runs))
+			id = d.showRunsIn(id, runs)
 		}
 		if left == 0 {
 			return
@@ -118,6 +130,7 @@ func (d *daemon) showRuns() {
 			d.mu.Unlock()
 			return
 		case <-t.C:
+		case <-d.mapsWake:
 		}
 	}
 }
@@ -128,14 +141,15 @@ func (d *daemon) telegramRuns(runs map[string]*mapRun) map[string]*mapRun {
 	return runs
 }
 
-// showRunsIn puts the runs in Telegram's message id, posting it when there
-// is none and deleting it when no run is left. It returns the message's id,
-// 0 once there is none.
+// showRunsIn puts the runs whose replies go to Telegram in its message id,
+// posting it when there is none and deleting it when no run is left. It
+// returns the message's id, 0 once there is none.
 func (d *daemon) showRunsIn(id int64, runs map[string]*mapRun) int64 {
 	telegram, err := notify.Load(d.cfg)
 	if err != nil {
 		return id
 	}
+	runs = d.telegramRuns(runs)
 
 	ctx, cancel := context.WithTimeout(d.ctx, time.Minute)
 	defer cancel()
