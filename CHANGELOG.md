@@ -22,6 +22,7 @@ release notes.
 
 ### Fixed
 
+- When a page comes back empty because it needs JavaScript, the agent opens it in Lightpanda on its own instead of giving up.
 - With Claude, a picture the agent opened with a tool no longer restarts Claude on the next message, which had lost the picture, its thinking and the prompt cache.
 - On the desktop, the input's border no longer blinks when you click a session's name in the feed.
 - On the desktop, the bottom of Notifications and other screens without an input is no longer darkened.
