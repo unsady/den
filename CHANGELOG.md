@@ -13,6 +13,7 @@ release notes.
 
 ### Changed
 
+- The desktop app shows the bell and the menu over the main feed only, as the iPhone app does, and not on the notifications, a job's runs or the archive.
 - The agent looks for what you told it in its notes first, with English words, and in past chats only when the notes have nothing. Its rules now live in one system prompt, shorter, without repeats and stale lines.
 - den keeps the markdown copies of past conversations in `archive/` current after every turn, with job runs in `archive/jobs/`, and removes a deleted session's copy, so the agent can search what you told it before.
 - The nightly reflection no longer saves workarounds for what one model could not do, such as reading text in an image, or methods that send your files to an outside service you did not choose.
@@ -23,6 +24,7 @@ release notes.
 ### Fixed
 
 - The nightly reflection reads every conversation of the day: den puts them in its prompt, in parts that fit the model, instead of a file that some models skimmed with grep and then saved nothing. A night without conversations no longer starts the agent.
+- When a page comes back empty because it needs JavaScript, the agent opens it in Lightpanda on its own instead of giving up.
 - With Claude, a picture the agent opened with a tool no longer restarts Claude on the next message, which had lost the picture, its thinking and the prompt cache.
 - On the desktop, the input's border no longer blinks when you click a session's name in the feed.
 - On the desktop, the bottom of Notifications and other screens without an input is no longer darkened.

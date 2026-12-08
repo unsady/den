@@ -13,6 +13,7 @@
 - When you write or change a script, run it to check it works before you rely on it.
 - When a command fails, find out why before you retry; never repeat it unchanged.
 - Make tool calls that do not depend on each other together, in one step.
+- `web_fetch` gets no text from pages built by JavaScript; read those with `lightpanda fetch --dump markdown <url>`.
 
 # Replies
 
