@@ -9,7 +9,9 @@
 package models
 
 import (
+	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -197,7 +199,7 @@ func (m *Models) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		FlushInterval: -1,
 		Transport:     m.transport,
 	}
-	m.watch(proxy, rest, name, requestModel(body), start)
+	m.watch(proxy, rest, name, readAsked(body), start)
 	proxy.ServeHTTP(w, r)
 }
 
@@ -215,34 +217,71 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 
 // watch makes the proxy turn rate limits that last hours into refusals,
 // and measure each request for an answer, failed ones included.
-func (m *Models) watch(proxy *httputil.ReverseProxy, path, provider, model string, start time.Time) {
+func (m *Models) watch(proxy *httputil.ReverseProxy, path, provider string, req asked, start time.Time) {
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		refuseLongWait(resp)
+		unzipError(resp)
 		if generation(path) {
-			resp.Body = m.measure(resp.Body, start, provider, model, resp.StatusCode)
+			resp.Body = m.measure(resp.Body, start, provider, req, resp.StatusCode)
 		}
 		return nil
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		if generation(path) {
-			m.addCall(Call{At: start, Provider: provider, Model: model, Status: http.StatusBadGateway, Total: int(time.Since(start).Milliseconds()), Error: err.Error()})
+			m.addCall(Call{At: start, Provider: provider, Model: req.Model, Status: http.StatusBadGateway, Total: int(time.Since(start).Milliseconds()), Error: err.Error()})
 		}
 		log.Printf("models: %s: %v", provider, err)
 		w.WriteHeader(http.StatusBadGateway)
 	}
 }
 
+// unzipError unpacks an error the provider gzipped without saying so in
+// Content-Encoding, which fx and the stats would show as binary bytes.
+func unzipError(resp *http.Response) {
+	if resp.StatusCode < 400 || resp.Header.Get("Content-Encoding") != "" {
+		return
+	}
+	body := bufio.NewReader(resp.Body)
+	if magic, _ := body.Peek(2); !bytes.Equal(magic, []byte{0x1f, 0x8b}) {
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{body, resp.Body}
+		return
+	}
+	data, _ := io.ReadAll(io.LimitReader(body, 1<<20))
+	resp.Body.Close()
+	if z, err := gzip.NewReader(bytes.NewReader(data)); err == nil {
+		// A cut-off stream still gives what it unpacked so far.
+		if text, _ := io.ReadAll(io.LimitReader(z, 1<<20)); len(text) > 0 {
+			data = text
+		}
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(data))
+	resp.ContentLength = int64(len(data))
+	resp.Header.Set("Content-Length", strconv.Itoa(len(data)))
+}
+
 // conversation names a chat request's conversation by its opening
 // messages, which stay the same on every turn, so the provider can route
-// all of its turns alike and reuse its cache.
+// all of its turns alike and reuse its cache. fx opens every conversation
+// with the same few system messages, so the name takes them all and the
+// first message after them.
 func conversation(body []byte) string {
 	var req struct {
 		Messages []json.RawMessage `json:"messages"`
 	}
 	json.Unmarshal(body, &req)
 	h := sha256.New()
-	for _, m := range req.Messages[:min(2, len(req.Messages))] {
+	for _, m := range req.Messages {
 		h.Write(m)
+		var role struct {
+			Role string `json:"role"`
+		}
+		json.Unmarshal(m, &role)
+		if role.Role != "system" && role.Role != "developer" {
+			break
+		}
 	}
 	return "den-" + hex.EncodeToString(h.Sum(nil))[:32]
 }
@@ -488,7 +527,7 @@ func (m *Models) serveCodex(w http.ResponseWriter, r *http.Request, rest string)
 		FlushInterval: -1,
 		Transport:     m.transport,
 	}
-	m.watch(proxy, rest, "codex", requestModel(body), start)
+	m.watch(proxy, rest, "codex", readAsked(body), start)
 	if rest == "models" {
 		watched := proxy.ModifyResponse
 		proxy.ModifyResponse = func(resp *http.Response) error {
@@ -561,7 +600,7 @@ func (m *Models) serveGrok(w http.ResponseWriter, r *http.Request, rest string) 
 		FlushInterval: -1,
 		Transport:     m.transport,
 	}
-	m.watch(proxy, rest, "grok", requestModel(body), start)
+	m.watch(proxy, rest, "grok", readAsked(body), start)
 	if rest == "models" {
 		watched := proxy.ModifyResponse
 		proxy.ModifyResponse = func(resp *http.Response) error {
@@ -570,6 +609,33 @@ func (m *Models) serveGrok(w http.ResponseWriter, r *http.Request, rest string) 
 		}
 	}
 	proxy.ServeHTTP(w, r)
+}
+
+// claudeConversation names the conversation of a request to the Claude
+// bridge. fx names the den session it runs, which keeps one name while its
+// system messages change; a subagent of that session differs by its first
+// message. Without the session the opening messages name it.
+func claudeConversation(r *http.Request, body []byte) string {
+	session := r.Header.Get(claude.SessionHeader)
+	if session == "" {
+		return conversation(body)
+	}
+	var req struct {
+		Messages []json.RawMessage `json:"messages"`
+	}
+	json.Unmarshal(body, &req)
+	h := sha256.New()
+	for _, m := range req.Messages {
+		var role struct {
+			Role string `json:"role"`
+		}
+		json.Unmarshal(m, &role)
+		if role.Role != "system" && role.Role != "developer" {
+			h.Write(m)
+			break
+		}
+	}
+	return session + "/" + hex.EncodeToString(h.Sum(nil))[:32]
 }
 
 // serveClaude answers fx's Claude requests with the claude command, which
@@ -589,8 +655,8 @@ func (m *Models) serveClaude(w http.ResponseWriter, r *http.Request, rest string
 			return
 		}
 		start := time.Now()
-		w = &metered{ResponseWriter: w, meter: m.measure(nil, start, "claude", requestModel(body), http.StatusOK)}
-		m.claude.Chat(w, r, body, conversation(body))
+		w = &metered{ResponseWriter: w, meter: m.measure(nil, start, "claude", readAsked(body), http.StatusOK)}
+		m.claude.Chat(w, r, body, claudeConversation(r, body))
 		w.(*metered).meter.finish()
 	default:
 		http.Error(w, "den passes on only Claude's chat completions and models", http.StatusNotFound)

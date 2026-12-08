@@ -37,7 +37,8 @@ type Call struct {
 	Status   int       `json:"status"`
 	// First is how long the provider was silent before the first token,
 	// Gap the longest silence after it, and Total the whole request, in
-	// milliseconds. First is 0 when no token came.
+	// milliseconds. First is 0 when no token came or the answer did not
+	// stream.
 	First int `json:"first_ms"`
 	Gap   int `json:"gap_ms"`
 	Total int `json:"total_ms"`
@@ -139,11 +140,14 @@ type meter struct {
 	tail []byte
 	// errText keeps the start of a failed answer.
 	errText []byte
-	done    bool
+	// whole is set for an answer that does not stream: it comes at once,
+	// so it has no first token or writing time to measure.
+	whole bool
+	done  bool
 }
 
-func (m *Models) measure(body io.ReadCloser, start time.Time, provider, model string, status int) *meter {
-	return &meter{ReadCloser: body, m: m, start: start, call: Call{At: start, Provider: provider, Model: model, Status: status}}
+func (m *Models) measure(body io.ReadCloser, start time.Time, provider string, req asked, status int) *meter {
+	return &meter{ReadCloser: body, m: m, start: start, whole: !req.Stream, call: Call{At: start, Provider: provider, Model: req.Model, Status: status}}
 }
 
 func (r *meter) Read(p []byte) (int, error) {
@@ -199,7 +203,9 @@ func (r *meter) finish() {
 	}
 	r.done = true
 	r.call.Total = int(time.Since(r.start).Milliseconds())
-	if !r.first.IsZero() {
+	if r.whole {
+		r.call.Gap = 0
+	} else if !r.first.IsZero() {
 		r.call.First = int(r.first.Sub(r.start).Milliseconds())
 	}
 	if len(r.errText) > 0 {
@@ -214,14 +220,19 @@ func generation(path string) bool {
 	return strings.HasSuffix(path, "chat/completions") || strings.HasSuffix(path, "responses")
 }
 
-// requestModel reads the model a request names, and leaves the body for
-// the provider.
-func requestModel(body []byte) string {
-	var req struct {
-		Model string `json:"model"`
-	}
+// asked is what a request asks for: the model, and whether the answer
+// streams.
+type asked struct {
+	Model  string `json:"model"`
+	Stream bool   `json:"stream"`
+}
+
+// readAsked reads what a request asks for, and leaves the body for the
+// provider.
+func readAsked(body []byte) asked {
+	var req asked
 	json.Unmarshal(body, &req)
-	return req.Model
+	return req
 }
 
 // metered measures what a handler writes, as meter does for a proxied

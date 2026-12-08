@@ -1,6 +1,7 @@
 package models
 
 import (
+	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -118,6 +119,14 @@ func TestConversationIsStableAcrossTurns(t *testing.T) {
 	other := conversation([]byte(`{"messages":[{"role":"system","content":"s"},{"role":"user","content":"bye"}]}`))
 	if first != later || first == other || !strings.HasPrefix(first, "den-") {
 		t.Fatalf("%s %s %s", first, later, other)
+	}
+
+	// fx opens with several system messages, the same in every
+	// conversation.
+	one := conversation([]byte(`{"messages":[{"role":"system","content":"s"},{"role":"system","content":"agents"},{"role":"user","content":"hi"}]}`))
+	two := conversation([]byte(`{"messages":[{"role":"system","content":"s"},{"role":"system","content":"agents"},{"role":"user","content":"bye"}]}`))
+	if one == two {
+		t.Fatal("two conversations share a name")
 	}
 }
 
@@ -281,6 +290,14 @@ func TestDefaultMakesTheFirstProviderFxs(t *testing.T) {
 
 func TestProxyMeasuresCalls(t *testing.T) {
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.RawQuery, "zipped") {
+			// gzip with no Content-Encoding, as some providers send errors.
+			w.WriteHeader(http.StatusForbidden)
+			z := gzip.NewWriter(w)
+			z.Write([]byte(`{"error":{"message":"forbidden"}}`))
+			z.Close()
+			return
+		}
 		if strings.Contains(r.URL.RawQuery, "fail") {
 			w.WriteHeader(http.StatusTooManyRequests)
 			w.Write([]byte(`{"error":{"message":"slow down"}}`))
@@ -307,19 +324,37 @@ func TestProxyMeasuresCalls(t *testing.T) {
 	proxy := httptest.NewServer(m)
 	defer proxy.Close()
 
-	for _, q := range []string{"", "?fail=1"} {
-		resp, err := http.Post(proxy.URL+"/go/chat/completions"+q, "application/json", strings.NewReader(`{"model":"flash","messages":[]}`))
+	var zipped string
+	for _, q := range []string{"", "?fail=1", "?zipped=1", "?whole=1"} {
+		body := `{"model":"flash","stream":true,"messages":[]}`
+		if q == "?whole=1" {
+			body = `{"model":"flash","messages":[]}`
+		}
+		resp, err := http.Post(proxy.URL+"/go/chat/completions"+q, "application/json", strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		if q == "?zipped=1" {
+			zipped = string(answer)
+		}
+	}
+	if zipped != `{"error":{"message":"forbidden"}}` {
+		t.Fatalf("fx got %q", zipped)
 	}
 	http.Get(proxy.URL + "/go/models")
 
 	calls := m.Calls(time.Now().Add(-time.Minute))
-	if len(calls) != 2 {
+	if len(calls) != 4 {
 		t.Fatalf("calls %+v", calls)
+	}
+	// An answer that does not stream has no first token or speed.
+	if whole := calls[3]; whole.First != 0 || whole.Gap != 0 || whole.Out != 42 {
+		t.Fatalf("whole %+v", whole)
+	}
+	if calls[2].Error != `{"error":{"message":"forbidden"}}` {
+		t.Fatalf("zipped %+v", calls[2])
 	}
 	ok, failed := calls[0], calls[1]
 	if ok.Provider != "go" || ok.Model != "flash" || ok.Status != 200 || ok.In != 900 || ok.Out != 42 {
@@ -333,7 +368,7 @@ func TestProxyMeasuresCalls(t *testing.T) {
 	}
 
 	// The calls outlive a restart.
-	if again := New(cfg).Calls(time.Now().Add(-time.Minute)); len(again) != 2 || again[0].Out != 42 {
+	if again := New(cfg).Calls(time.Now().Add(-time.Minute)); len(again) != 4 || again[0].Out != 42 {
 		t.Fatalf("after restart %+v", again)
 	}
 }
@@ -347,7 +382,7 @@ func TestMeterTakesCodexWholeUsage(t *testing.T) {
 		`data: {"type":"response.output_text.delta","delta":"pong"}` + "\n\n" +
 		`data: {"type":"response.completed","response":{"usage":{"input_tokens":5200,"output_tokens":40,"attribution":{"items":{"a":{"input_tokens":5},"b":{"input_tokens":0}}}}}}` + "\n\n"
 	start := time.Now()
-	body := m.measure(io.NopCloser(strings.NewReader(stream)), start, "codex", "gpt", 200)
+	body := m.measure(io.NopCloser(strings.NewReader(stream)), start, "codex", asked{Model: "gpt", Stream: true}, 200)
 	io.Copy(io.Discard, body)
 	body.Close()
 
@@ -360,7 +395,7 @@ func TestMeteredWriterMeasuresAStream(t *testing.T) {
 	m := New(config.Config{State: t.TempDir()})
 
 	rec := httptest.NewRecorder()
-	w := &metered{ResponseWriter: rec, meter: m.measure(nil, time.Now(), "claude", "haiku", http.StatusOK)}
+	w := &metered{ResponseWriter: rec, meter: m.measure(nil, time.Now(), "claude", asked{Model: "haiku", Stream: true}, http.StatusOK)}
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`data: {"choices":[{"delta":{"content":"pong"}}]}` + "\n\n"))
 	w.Flush()
@@ -481,4 +516,32 @@ func lastIn(m *Models, since time.Time) int {
 		return 0
 	}
 	return calls[len(calls)-1].In
+}
+
+func TestClaudeConversationIsTheSession(t *testing.T) {
+	ask := func(session, body string) string {
+		r := httptest.NewRequest(http.MethodPost, "/claude/chat/completions", strings.NewReader(body))
+		if session != "" {
+			r.Header.Set("X-Den-Session", session)
+		}
+		return claudeConversation(r, []byte(body))
+	}
+	hi := `{"messages":[{"role":"system","content":"s"},{"role":"user","content":"hi"}]}`
+	task := `{"messages":[{"role":"system","content":"s"},{"role":"user","content":"look it up"}]}`
+	later := `{"messages":[{"role":"system","content":"s"},{"role":"user","content":"hi"},{"role":"assistant","content":"yo"},{"role":"user","content":"more"}]}`
+	if ask("a", hi) == ask("b", hi) {
+		t.Error("two sessions that open alike share a conversation")
+	}
+	if ask("a", hi) == ask("a", task) {
+		t.Error("a session and its subagent share a conversation")
+	}
+	if ask("a", hi) != ask("a", later) {
+		t.Error("a session's turns are not one conversation")
+	}
+	if ask("a", hi) != ask("a", `{"messages":[{"role":"system","content":"notes changed"},{"role":"user","content":"hi"}]}`) {
+		t.Error("a session's conversation changed with its system messages")
+	}
+	if ask("", hi) != conversation([]byte(hi)) {
+		t.Error("a request without a session is not named by its messages")
+	}
 }
