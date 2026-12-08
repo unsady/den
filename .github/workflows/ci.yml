@@ -48,7 +48,8 @@ jobs:
           docker run --rm den:ci fx --version
           docker run --rm den:ci sh -c 'command -v whisper-cli && command -v lightpanda && command -v sqlite3'
 
-  # den on a Linux host with each container tool, up to the Telegram token.
+  # den on a Linux host with each container tool, up to the Telegram token,
+  # then a turn and a job.
   host:
     strategy:
       fail-fast: false
@@ -65,3 +66,7 @@ jobs:
       # user's would.
       - working-directory: ${{ runner.temp }}
         run: $GITHUB_WORKSPACE/scripts/check-host.sh ${{ matrix.runtime }} "$RUNNER_TEMP/den"
+      # On the den check-host left running: a reply in a chat and in a job,
+      # from a fake model provider.
+      - working-directory: ${{ runner.temp }}
+        run: $GITHUB_WORKSPACE/scripts/check-turn.sh ${{ matrix.runtime }} "$RUNNER_TEMP/den"
