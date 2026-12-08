@@ -8,8 +8,8 @@ import (
 	"unicode/utf8"
 )
 
-// Budget is how much a digest holds, in characters: about 50k tokens, so a
-// review reads one in a turn or two and has room left to work.
+// Budget is how much a digest holds at most, in characters: about 50k
+// tokens, so a review gets one in its prompt and has room left to work.
 const Budget = 150_000
 
 // Digest is the conversations one review reads at once.

@@ -455,6 +455,7 @@ func (d *daemon) start(j jobs.Job) bool {
 // the run.
 func (d *daemon) run(j jobs.Job) jobs.Run {
 	log.Printf("job %s: started", j.Name)
+	choice := d.chat.Choice(d.ctx, j.Slot)
 	review := false
 	if j.Name == tidyJob {
 		review = tidy.ReviewDue(d.cfg, time.Now())
@@ -464,7 +465,21 @@ func (d *daemon) run(j jobs.Job) jobs.Run {
 		}
 		j.Prompt += "\n\nWhat den found to do, all of it:\n\n- " + strings.Join(found, "\n- ")
 	}
-	choice := d.chat.Choice(d.ctx, j.Slot)
+	// The nightly review gets the conversations in its prompt rather than
+	// a file to read, which a model may skim with grep and miss most of.
+	var digest sessions.Digest
+	if j.Name == reflectJob {
+		var err error
+		digest, err = d.digest(choice)
+		if err != nil || digest.Count == 0 {
+			// Runs of jobs alone hold nothing to review.
+			if err == nil && !digest.End.IsZero() {
+				d.review(digest.End)
+			}
+			return d.skip(j, err)
+		}
+		j.Prompt += "\n\nThe conversations since the last review, the oldest first:\n\n" + digest.Text
+	}
 	// The run's session is in the store before it runs, so what its
 	// commands report goes there, and it is not deleted meanwhile.
 	session := store.NewID()
@@ -505,6 +520,9 @@ func (d *daemon) run(j jobs.Job) jobs.Run {
 		d.usage.Add("jobs", time.Now(), run.InputTokens, run.OutputTokens)
 	}
 
+	if !digest.End.IsZero() && run.Error == "" {
+		d.review(digest.End)
+	}
 	if review && run.Error == "" {
 		if err := tidy.Reviewed(d.cfg, run.Started); err != nil {
 			log.Printf("job %s: %v", j.Name, err)
@@ -609,13 +627,45 @@ func (d *daemon) jobRuns(ctx context.Context) (map[string]bool, error) {
 const maxParts = 5
 
 // reviewed is when the conversations the nightly review has read end: the
-// time of its stamp in the space, which the reflect skill sets.
+// time of its stamp in the space.
 func (d *daemon) reviewed() time.Time {
-	info, err := os.Stat(filepath.Join(d.cfg.Space, ".reflect-stamp"))
+	info, err := os.Stat(d.reviewStamp())
 	if err != nil {
 		return time.Time{}
 	}
 	return info.ModTime()
+}
+
+// review marks the conversations up to end as read by the nightly review.
+func (d *daemon) review(end time.Time) {
+	path := d.reviewStamp()
+	if err := os.WriteFile(path, nil, 0o644); err != nil {
+		log.Printf("reflect: stamp: %v", err)
+		return
+	}
+	if err := os.Chtimes(path, end, end); err != nil {
+		log.Printf("reflect: stamp: %v", err)
+	}
+}
+
+func (d *daemon) reviewStamp() string {
+	return filepath.Join(d.cfg.Space, ".reflect-stamp")
+}
+
+// digest gathers the conversations the nightly review has not read, a
+// part that fits the model: about a third of its context window, as a
+// character is about a third of a token, and at most sessions.Budget.
+func (d *daemon) digest(choice runner.Choice) (sessions.Digest, error) {
+	jobRuns, err := d.jobRuns(d.ctx)
+	if err != nil {
+		return sessions.Digest{}, err
+	}
+
+	budget := sessions.Budget
+	if w := models.Window(d.cfg, choice.Provider, choice.Model); w > 0 {
+		budget = min(budget, w)
+	}
+	return sessions.Collect(d.cfg.Sessions, d.reviewed(), "", jobRuns, budget)
 }
 
 // unreviewed says whether conversations the nightly review has not read
