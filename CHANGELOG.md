@@ -23,6 +23,7 @@ release notes.
 
 ### Fixed
 
+- `den help` lists `--name` and `--title` as required for `den job add`, as the command asks for them.
 - A model provider signed in with an address that has no path, such as `https://api.deepseek.com`, answers instead of failing every request.
 - With Claude, a conversation goes on in the same Claude session after den restarts or updates, with its thinking and the prompt cache, instead of being retold to a new one.
 - With Claude, a new conversation no longer stops another one that waits for its tools, such as a job's, which then had to start over without its thinking and the prompt cache. den told conversations apart by their opening messages, the same in all of them; fx now names each conversation's session.
