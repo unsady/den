@@ -545,3 +545,32 @@ func TestClaudeConversationIsTheSession(t *testing.T) {
 		t.Error("a request without a session is not named by its messages")
 	}
 }
+
+func TestProxyToAnAddressWithoutPath(t *testing.T) {
+	var path string
+	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		path = r.URL.Path
+		w.Write([]byte(`{"choices":[]}`))
+	}))
+	defer upstream.Close()
+
+	root := t.TempDir()
+	cfg := config.Config{State: filepath.Join(root, "state"), Secrets: filepath.Join(root, "secrets"), Sessions: filepath.Join(root, "agent", ".fx", "sessions", "v2")}
+	os.MkdirAll(cfg.State, 0o700)
+	os.MkdirAll(cfg.Secrets, 0o700)
+	os.WriteFile(filepath.Join(cfg.Secrets, "provider_bare"), []byte(`{"base_url":"`+upstream.URL+`","key":"k"}`), 0o600)
+	m := New(cfg)
+	m.transport = upstream.Client().Transport
+	proxy := httptest.NewServer(m)
+	defer proxy.Close()
+
+	resp, err := http.Post(proxy.URL+"/bare/chat/completions", "application/json", strings.NewReader(`{"model":"flash","messages":[]}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK || path != "/chat/completions" {
+		t.Fatalf("status %d, provider got %q", resp.StatusCode, path)
+	}
+}
