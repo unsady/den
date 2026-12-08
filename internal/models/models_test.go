@@ -1,6 +1,7 @@
 package models
 
 import (
+	"compress/gzip"
 	"encoding/base64"
 	"encoding/json"
 	"io"
@@ -281,6 +282,14 @@ func TestDefaultMakesTheFirstProviderFxs(t *testing.T) {
 
 func TestProxyMeasuresCalls(t *testing.T) {
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.RawQuery, "zipped") {
+			// gzip with no Content-Encoding, as OpenCode sent some 403s.
+			w.WriteHeader(http.StatusForbidden)
+			z := gzip.NewWriter(w)
+			z.Write([]byte(`{"error":{"message":"subscription ended"}}`))
+			z.Close()
+			return
+		}
 		if strings.Contains(r.URL.RawQuery, "fail") {
 			w.WriteHeader(http.StatusTooManyRequests)
 			w.Write([]byte(`{"error":{"message":"slow down"}}`))
@@ -307,19 +316,27 @@ func TestProxyMeasuresCalls(t *testing.T) {
 	proxy := httptest.NewServer(m)
 	defer proxy.Close()
 
-	for _, q := range []string{"", "?fail=1"} {
+	var zipped string
+	for _, q := range []string{"", "?fail=1", "?zipped=1"} {
 		resp, err := http.Post(proxy.URL+"/go/chat/completions"+q, "application/json", strings.NewReader(`{"model":"flash","messages":[]}`))
 		if err != nil {
 			t.Fatal(err)
 		}
-		io.ReadAll(resp.Body)
+		body, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
+		zipped = string(body)
+	}
+	if zipped != `{"error":{"message":"subscription ended"}}` {
+		t.Fatalf("fx got %q", zipped)
 	}
 	http.Get(proxy.URL + "/go/models")
 
 	calls := m.Calls(time.Now().Add(-time.Minute))
-	if len(calls) != 2 {
+	if len(calls) != 3 {
 		t.Fatalf("calls %+v", calls)
+	}
+	if calls[2].Error != `{"error":{"message":"subscription ended"}}` {
+		t.Fatalf("zipped %+v", calls[2])
 	}
 	ok, failed := calls[0], calls[1]
 	if ok.Provider != "go" || ok.Model != "flash" || ok.Status != 200 || ok.In != 900 || ok.Out != 42 {
@@ -333,7 +350,7 @@ func TestProxyMeasuresCalls(t *testing.T) {
 	}
 
 	// The calls outlive a restart.
-	if again := New(cfg).Calls(time.Now().Add(-time.Minute)); len(again) != 2 || again[0].Out != 42 {
+	if again := New(cfg).Calls(time.Now().Add(-time.Minute)); len(again) != 3 || again[0].Out != 42 {
 		t.Fatalf("after restart %+v", again)
 	}
 }

@@ -9,7 +9,9 @@
 package models
 
 import (
+	"bufio"
 	"bytes"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -218,6 +220,7 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 func (m *Models) watch(proxy *httputil.ReverseProxy, path, provider, model string, start time.Time) {
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		refuseLongWait(resp)
+		unzipError(resp)
 		if generation(path) {
 			resp.Body = m.measure(resp.Body, start, provider, model, resp.StatusCode)
 		}
@@ -230,6 +233,34 @@ func (m *Models) watch(proxy *httputil.ReverseProxy, path, provider, model strin
 		log.Printf("models: %s: %v", provider, err)
 		w.WriteHeader(http.StatusBadGateway)
 	}
+}
+
+// unzipError unpacks an error the provider gzipped without saying so in
+// Content-Encoding, which fx and the stats would show as binary bytes.
+// OpenCode answered some 403s so.
+func unzipError(resp *http.Response) {
+	if resp.StatusCode < 400 || resp.Header.Get("Content-Encoding") != "" {
+		return
+	}
+	body := bufio.NewReader(resp.Body)
+	if magic, _ := body.Peek(2); !bytes.Equal(magic, []byte{0x1f, 0x8b}) {
+		resp.Body = struct {
+			io.Reader
+			io.Closer
+		}{body, resp.Body}
+		return
+	}
+	data, _ := io.ReadAll(io.LimitReader(body, 1<<20))
+	resp.Body.Close()
+	if z, err := gzip.NewReader(bytes.NewReader(data)); err == nil {
+		// A cut-off stream still gives what it unpacked so far.
+		if text, _ := io.ReadAll(io.LimitReader(z, 1<<20)); len(text) > 0 {
+			data = text
+		}
+	}
+	resp.Body = io.NopCloser(bytes.NewReader(data))
+	resp.ContentLength = int64(len(data))
+	resp.Header.Set("Content-Length", strconv.Itoa(len(data)))
 }
 
 // conversation names a chat request's conversation by its opening
