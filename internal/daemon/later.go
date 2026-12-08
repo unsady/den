@@ -129,7 +129,7 @@ func (d *daemon) mapLater(req MapRequest, what string, answer error) {
 		user = fmt.Sprintf("🗂 %s failed: %v", what, err)
 	} else if first, _, _ := strings.Cut(summary, "\n"); first != "" {
 		// The summary's first line says how many items it answered; the
-		// progress before it goes to stderr.
+		// progress went to den's message about runs, not to the output.
 		user = "🗂 " + first
 	}
 	d.report(req.Session, text, user)

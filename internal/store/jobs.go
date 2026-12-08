@@ -41,6 +41,7 @@ func (s *Store) AddJob(ctx context.Context, j Job) error {
 	if err != nil {
 		return err
 	}
+
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
 		return cmp.Or(err, ErrJobExists)
 	}

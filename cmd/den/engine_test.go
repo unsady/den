@@ -75,9 +75,12 @@ func TestRunning(t *testing.T) {
 	}{
 		{appleContainer, `[{"configuration":{"id":"den","labels":{"note":"running"}},"status":{"state":"running"}}]`, true},
 		{appleContainer, `[{"configuration":{"id":"den","labels":{"note":"running"}},"status":{"state":"stopped"}}]`, false},
+		{appleContainer, `[{"configuration":{"id":"den"},"status":"running"}]`, true},
+		{appleContainer, `[{"configuration":{"id":"den"},"status":"stopped"}]`, false},
 		{docker, `[{"Id":"x","State":{"Status":"running","Running":true}}]`, true},
 		{docker, `[{"Id":"x","State":{"Status":"exited","Running":false},"Config":{"Env":["NOTE=\"running\""]}}]`, false},
-		{podman, `[{"State":{"Running":true}}]`, true},
+		{podman, `[{"State":{"Status":"running","Running":true}}]`, true},
+		{docker, `[{"State":{"Status":"paused","Running":true,"Paused":true}}]`, false},
 		{docker, `not json`, false},
 		{docker, `[]`, false},
 	}
