@@ -8,8 +8,10 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+	"time"
 
 	"github.com/unsady/den/internal/config"
+	"github.com/unsady/den/internal/events"
 	"github.com/unsady/den/internal/store"
 )
 
@@ -56,5 +58,46 @@ func TestJobRunsRoute(t *testing.T) {
 		if !slices.Equal(ids, want) {
 			t.Errorf("%s: want %v, got %v", path, want, ids)
 		}
+	}
+}
+
+// A run's line leaves the app as soon as the run ends, before den tells the
+// agent what came of it, not at the next edit of the progress.
+func TestRunLineLeavesWhenTheRunEnds(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	hub := &events.Hub{}
+	d := &daemon{
+		ctx:      ctx,
+		cfg:      config.Config{State: t.TempDir(), Secrets: t.TempDir()},
+		events:   hub,
+		maps:     map[string]*mapRun{},
+		mapsWake: make(chan struct{}, 1),
+	}
+	defer func() {
+		cancel()
+		d.wg.Wait()
+	}()
+	seen, stop := hub.Listen()
+	defer stop()
+
+	next := func() events.Event {
+		t.Helper()
+		select {
+		case e := <-seen:
+			return e
+		case <-time.After(2 * time.Second):
+			t.Fatal("no event")
+			return events.Event{}
+		}
+	}
+
+	d.runStarted("r1", "chat", "flash", 3)
+	if e := next(); e.Type != events.Run || e.Session != "chat" || e.Text == "" {
+		t.Fatalf("start: %+v", e)
+	}
+
+	d.runEnded("r1")
+	if e := next(); e.Type != events.Run || e.Session != "chat" || e.Text != "" {
+		t.Fatalf("end: %+v", e)
 	}
 }

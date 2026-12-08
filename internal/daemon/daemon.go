@@ -97,7 +97,10 @@ type daemon struct {
 	maps        map[string]*mapRun
 	mapsChanged bool
 	mapsShown   bool
-	wg          sync.WaitGroup
+	// mapsWake shows a run that started or ended at once, rather than at
+	// the next edit of the message.
+	mapsWake chan struct{}
+	wg       sync.WaitGroup
 	// slots limit how many jobs run at once.
 	slots chan struct{}
 }
@@ -183,6 +186,7 @@ func Serve(cfg config.Config) error {
 		running:  map[string]bool{},
 		grants:   map[string]MapRequest{},
 		maps:     map[string]*mapRun{},
+		mapsWake: make(chan struct{}, 1),
 		reports:  reports{open: map[string]int{}, held: map[string][]report{}},
 		slots:    make(chan struct{}, jobSlots(cfg)),
 	}

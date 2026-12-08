@@ -23,6 +23,7 @@ release notes.
 
 ### Fixed
 
+- The apps take a finished `den map` run's progress line away as soon as it ends, not up to ten seconds later, after the agent already answered.
 - `den help` lists `--name` and `--title` as required for `den job add`, as the command asks for them.
 - A model provider signed in with an address that has no path, such as `https://api.deepseek.com`, answers instead of failing every request.
 - With Claude, a conversation goes on in the same Claude session after den restarts or updates, with its thinking and the prompt cache, instead of being retold to a new one.
