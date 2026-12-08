@@ -260,3 +260,19 @@ func TestArchive(t *testing.T) {
 		t.Fatalf("missing session: %v", err)
 	}
 }
+
+func TestAddJobRefusesATakenName(t *testing.T) {
+	s := open(t)
+	ctx := context.Background()
+	j := Job{Name: "morning-weather", Title: "Weather", Schedule: "@daily", Prompt: "weather", NextRun: time.Now(), Created: time.Now()}
+	if err := s.AddJob(ctx, j); err != nil {
+		t.Fatal(err)
+	}
+	j.Title = "Another"
+	if err := s.AddJob(ctx, j); !errors.Is(err, ErrJobExists) {
+		t.Fatalf("second add: %v", err)
+	}
+	if got, _ := s.Job(ctx, j.Name); got.Title != "Weather" {
+		t.Errorf("the job became %q", got.Title)
+	}
+}

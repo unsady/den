@@ -1,6 +1,7 @@
 package store
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -32,15 +33,18 @@ var ErrJobExists = errors.New("a job by that name exists")
 
 // AddJob records a new job.
 func (s *Store) AddJob(ctx context.Context, j Job) error {
-	_, err := s.db.ExecContext(ctx,
+	res, err := s.db.ExecContext(ctx,
 		`INSERT INTO jobs (name, title, schedule, prompt, slot, silent, once, next_run, created, last_run, last_status)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (name) DO NOTHING`,
 		j.Name, j.Title, j.Schedule, j.Prompt, j.Slot, j.Silent, j.Once, unix(j.NextRun), unix(j.Created),
 		nullTime(j.LastRun), j.LastStatus)
-	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
-		return ErrJobExists
+	if err != nil {
+		return err
 	}
-	return err
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return cmp.Or(err, ErrJobExists)
+	}
+	return nil
 }
 
 // Job returns the job by name, or ErrNotFound.
