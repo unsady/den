@@ -125,7 +125,7 @@ func (d *daemon) mapLater(req MapRequest, what string, answer error) {
 	text := fmt.Sprintf("[den: %s ran. Its output is quoted below; the user saw only how far it went. %s]\n%s", what, approve.Done, approve.Quote(summary))
 	user := "🗂 " + what + " ran"
 	if err != nil {
-		text = fmt.Sprintf("[den: %s failed: %v. Its output is quoted below.]\n%s", what, err, approve.Quote(withoutProgress(out)))
+		text = fmt.Sprintf("[den: %s failed: %v. Its output is quoted below.]\n%s", what, err, approve.Quote(out))
 		user = fmt.Sprintf("🗂 %s failed: %v", what, err)
 	} else if first, _, _ := strings.Cut(summary, "\n"); first != "" {
 		// The summary's first line says how many items it answered; the
@@ -197,16 +197,4 @@ func (d *daemon) tell(session, agent, user string) {
 	if err := d.notify(session, user); err != nil {
 		log.Printf("report: %v", err)
 	}
-}
-
-// withoutProgress drops den map's progress lines from its output.
-func withoutProgress(out string) string {
-	var kept []string
-	for line := range strings.SplitSeq(out, "\n") {
-		if strings.HasPrefix(line, "den map: ") || strings.HasPrefix(line, "Asking ") {
-			continue
-		}
-		kept = append(kept, line)
-	}
-	return strings.Join(kept, "\n")
 }

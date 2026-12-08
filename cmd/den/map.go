@@ -136,7 +136,11 @@ func mapCommand(cfg config.Config, args []string) error {
 		Progress:     mapProgress(cfg, *run),
 		Every:        10 * time.Second,
 	}
-	fmt.Fprintf(os.Stderr, "Asking %s/%s about each item of %s…\n", provider.name, provider.model, rest[0])
+	// A run in den's background tells den how far it is; den quotes its
+	// output to the agent, which needs only the result.
+	if *run == "" {
+		fmt.Fprintf(os.Stderr, "Asking %s/%s about each item of %s…\n", provider.name, provider.model, rest[0])
+	}
 	sum, err := mapper.Run(ctx, opts, bytes.NewReader(data), *out)
 	printMapSummary(os.Stdout, *out, provider, sum)
 	return err
@@ -174,12 +178,12 @@ func mapQuestions(arg string) (json.RawMessage, string, error) {
 // under the step in the user's chat.
 func mapProgress(cfg config.Config, run string) func(mapper.Status) {
 	return func(s mapper.Status) {
-		fmt.Fprintf(os.Stderr, "den map: %d of %d done, %d failed, $%.4f so far\n", s.Done, s.Total, s.Failed, s.Cost)
 		// A run in den's background shows in den's message about runs.
 		if run != "" {
 			_ = client.New(cfg).Wait(5*time.Second).Do(http.MethodPost, "/progress", daemon.ProgressRequest{Run: run, Done: s.Done, Total: s.Total, Failed: s.Failed}, nil)
 			return
 		}
+		fmt.Fprintf(os.Stderr, "den map: %d of %d done, %d failed, $%.4f so far\n", s.Done, s.Total, s.Failed, s.Cost)
 		text := fmt.Sprintf("🗂 %d of %d items", s.Done, s.Total)
 		if s.Failed > 0 {
 			text += fmt.Sprintf(", %d failed", s.Failed)
