@@ -199,7 +199,7 @@ func (m *Models) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		FlushInterval: -1,
 		Transport:     m.transport,
 	}
-	m.watch(proxy, rest, name, requestModel(body), start)
+	m.watch(proxy, rest, name, readAsked(body), start)
 	proxy.ServeHTTP(w, r)
 }
 
@@ -217,18 +217,18 @@ func readBody(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 
 // watch makes the proxy turn rate limits that last hours into refusals,
 // and measure each request for an answer, failed ones included.
-func (m *Models) watch(proxy *httputil.ReverseProxy, path, provider, model string, start time.Time) {
+func (m *Models) watch(proxy *httputil.ReverseProxy, path, provider string, req asked, start time.Time) {
 	proxy.ModifyResponse = func(resp *http.Response) error {
 		refuseLongWait(resp)
 		unzipError(resp)
 		if generation(path) {
-			resp.Body = m.measure(resp.Body, start, provider, model, resp.StatusCode)
+			resp.Body = m.measure(resp.Body, start, provider, req, resp.StatusCode)
 		}
 		return nil
 	}
 	proxy.ErrorHandler = func(w http.ResponseWriter, r *http.Request, err error) {
 		if generation(path) {
-			m.addCall(Call{At: start, Provider: provider, Model: model, Status: http.StatusBadGateway, Total: int(time.Since(start).Milliseconds()), Error: err.Error()})
+			m.addCall(Call{At: start, Provider: provider, Model: req.Model, Status: http.StatusBadGateway, Total: int(time.Since(start).Milliseconds()), Error: err.Error()})
 		}
 		log.Printf("models: %s: %v", provider, err)
 		w.WriteHeader(http.StatusBadGateway)
@@ -519,7 +519,7 @@ func (m *Models) serveCodex(w http.ResponseWriter, r *http.Request, rest string)
 		FlushInterval: -1,
 		Transport:     m.transport,
 	}
-	m.watch(proxy, rest, "codex", requestModel(body), start)
+	m.watch(proxy, rest, "codex", readAsked(body), start)
 	if rest == "models" {
 		watched := proxy.ModifyResponse
 		proxy.ModifyResponse = func(resp *http.Response) error {
@@ -592,7 +592,7 @@ func (m *Models) serveGrok(w http.ResponseWriter, r *http.Request, rest string) 
 		FlushInterval: -1,
 		Transport:     m.transport,
 	}
-	m.watch(proxy, rest, "grok", requestModel(body), start)
+	m.watch(proxy, rest, "grok", readAsked(body), start)
 	if rest == "models" {
 		watched := proxy.ModifyResponse
 		proxy.ModifyResponse = func(resp *http.Response) error {
@@ -620,7 +620,7 @@ func (m *Models) serveClaude(w http.ResponseWriter, r *http.Request, rest string
 			return
 		}
 		start := time.Now()
-		w = &metered{ResponseWriter: w, meter: m.measure(nil, start, "claude", requestModel(body), http.StatusOK)}
+		w = &metered{ResponseWriter: w, meter: m.measure(nil, start, "claude", readAsked(body), http.StatusOK)}
 		m.claude.Chat(w, r, body, conversation(body))
 		w.(*metered).meter.finish()
 	default:

@@ -317,14 +317,20 @@ func TestProxyMeasuresCalls(t *testing.T) {
 	defer proxy.Close()
 
 	var zipped string
-	for _, q := range []string{"", "?fail=1", "?zipped=1"} {
-		resp, err := http.Post(proxy.URL+"/go/chat/completions"+q, "application/json", strings.NewReader(`{"model":"flash","messages":[]}`))
+	for _, q := range []string{"", "?fail=1", "?zipped=1", "?whole=1"} {
+		body := `{"model":"flash","stream":true,"messages":[]}`
+		if q == "?whole=1" {
+			body = `{"model":"flash","messages":[]}`
+		}
+		resp, err := http.Post(proxy.URL+"/go/chat/completions"+q, "application/json", strings.NewReader(body))
 		if err != nil {
 			t.Fatal(err)
 		}
-		body, _ := io.ReadAll(resp.Body)
+		answer, _ := io.ReadAll(resp.Body)
 		resp.Body.Close()
-		zipped = string(body)
+		if q == "?zipped=1" {
+			zipped = string(answer)
+		}
 	}
 	if zipped != `{"error":{"message":"subscription ended"}}` {
 		t.Fatalf("fx got %q", zipped)
@@ -332,8 +338,12 @@ func TestProxyMeasuresCalls(t *testing.T) {
 	http.Get(proxy.URL + "/go/models")
 
 	calls := m.Calls(time.Now().Add(-time.Minute))
-	if len(calls) != 3 {
+	if len(calls) != 4 {
 		t.Fatalf("calls %+v", calls)
+	}
+	// An answer that does not stream has no first token or speed.
+	if whole := calls[3]; whole.First != 0 || whole.Gap != 0 || whole.Out != 42 {
+		t.Fatalf("whole %+v", whole)
 	}
 	if calls[2].Error != `{"error":{"message":"subscription ended"}}` {
 		t.Fatalf("zipped %+v", calls[2])
@@ -350,7 +360,7 @@ func TestProxyMeasuresCalls(t *testing.T) {
 	}
 
 	// The calls outlive a restart.
-	if again := New(cfg).Calls(time.Now().Add(-time.Minute)); len(again) != 3 || again[0].Out != 42 {
+	if again := New(cfg).Calls(time.Now().Add(-time.Minute)); len(again) != 4 || again[0].Out != 42 {
 		t.Fatalf("after restart %+v", again)
 	}
 }
@@ -364,7 +374,7 @@ func TestMeterTakesCodexWholeUsage(t *testing.T) {
 		`data: {"type":"response.output_text.delta","delta":"pong"}` + "\n\n" +
 		`data: {"type":"response.completed","response":{"usage":{"input_tokens":5200,"output_tokens":40,"attribution":{"items":{"a":{"input_tokens":5},"b":{"input_tokens":0}}}}}}` + "\n\n"
 	start := time.Now()
-	body := m.measure(io.NopCloser(strings.NewReader(stream)), start, "codex", "gpt", 200)
+	body := m.measure(io.NopCloser(strings.NewReader(stream)), start, "codex", asked{Model: "gpt", Stream: true}, 200)
 	io.Copy(io.Discard, body)
 	body.Close()
 
@@ -377,7 +387,7 @@ func TestMeteredWriterMeasuresAStream(t *testing.T) {
 	m := New(config.Config{State: t.TempDir()})
 
 	rec := httptest.NewRecorder()
-	w := &metered{ResponseWriter: rec, meter: m.measure(nil, time.Now(), "claude", "haiku", http.StatusOK)}
+	w := &metered{ResponseWriter: rec, meter: m.measure(nil, time.Now(), "claude", asked{Model: "haiku", Stream: true}, http.StatusOK)}
 	w.WriteHeader(http.StatusOK)
 	w.Write([]byte(`data: {"choices":[{"delta":{"content":"pong"}}]}` + "\n\n"))
 	w.Flush()
