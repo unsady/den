@@ -223,6 +223,7 @@ func Serve(cfg config.Config) error {
 		log.Printf("grok: %v", err)
 	}
 	d.models = models.New(cfg)
+	d.models.Restore()
 	if codex.New(cfg).Connected() {
 		go subscriptionModel(ctx, cfg, d.models, "codex")
 	}
@@ -268,6 +269,9 @@ func Serve(cfg config.Config) error {
 	err = srv.Serve(ln)
 	d.wg.Wait()
 	d.ask.Drain()
+	if err := d.models.Close(); err != nil {
+		log.Printf("claude: %v", err)
+	}
 	if errors.Is(err, http.ErrServerClosed) {
 		return nil
 	}

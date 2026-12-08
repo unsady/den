@@ -852,3 +852,35 @@ func TestInactiveFile(t *testing.T) {
 		t.Errorf("without the line = %d, want 0", n)
 	}
 }
+
+func TestRestartResumes(t *testing.T) {
+	h := setup(t, "text")
+
+	h.say(user("hi"))
+	if err := h.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if s, c := h.counts(); s != 0 || c != 1 {
+		t.Fatalf("%d live, %d closed after Close, want 0 and 1", s, c)
+	}
+
+	// den starts again: the bridge knows nothing until Restore.
+	h.c.bridge.mu.Lock()
+	h.c.bridge.closed = nil
+	h.c.bridge.mu.Unlock()
+	h.c.Restore()
+	if _, err := os.Stat(resumableFile(h.c.cfg)); !os.IsNotExist(err) {
+		t.Errorf("the file stayed after Restore: %v", err)
+	}
+
+	h.say(user("hi"), assistant("Hello"), user("again"))
+	log := h.waitLog(`"content":"again"`)
+	_, sid, _ := strings.Cut(log, "init ")
+	sid, _, _ = strings.Cut(sid, "\n")
+	if n := strings.Count(log, "start\n"); n != 2 || !strings.Contains(log, "--resume "+sid) {
+		t.Errorf("want a second process resumed from %q:\n%s", sid, log)
+	}
+	if strings.Contains(log, "conversation-checkpoint") {
+		t.Errorf("the conversation was retold:\n%s", log)
+	}
+}

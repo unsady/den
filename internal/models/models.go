@@ -95,6 +95,17 @@ func New(cfg config.Config) *Models {
 	return m
 }
 
+// Restore takes back what the Claude bridge kept to resume at the last
+// Close.
+func (m *Models) Restore() {
+	m.claude.Restore()
+}
+
+// Close keeps what the Claude bridge can resume for den's next start.
+func (m *Models) Close() error {
+	return m.claude.Close()
+}
+
 // Serve moves new keys now and then, and proxies the providers until the
 // listener fails.
 func (m *Models) Serve(stop <-chan struct{}) error {
