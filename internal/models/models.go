@@ -237,7 +237,6 @@ func (m *Models) watch(proxy *httputil.ReverseProxy, path, provider string, req 
 
 // unzipError unpacks an error the provider gzipped without saying so in
 // Content-Encoding, which fx and the stats would show as binary bytes.
-// OpenCode answered some 403s so.
 func unzipError(resp *http.Response) {
 	if resp.StatusCode < 400 || resp.Header.Get("Content-Encoding") != "" {
 		return
@@ -613,14 +612,30 @@ func (m *Models) serveGrok(w http.ResponseWriter, r *http.Request, rest string) 
 }
 
 // claudeConversation names the conversation of a request to the Claude
-// bridge: fx names the den session it runs, and a subagent of that session
-// differs by its opening messages.
+// bridge. fx names the den session it runs, which keeps one name while its
+// system messages change; a subagent of that session differs by its first
+// message. Without the session the opening messages name it.
 func claudeConversation(r *http.Request, body []byte) string {
-	conv := conversation(body)
-	if session := r.Header.Get(claude.SessionHeader); session != "" {
-		conv = session + "/" + conv
+	session := r.Header.Get(claude.SessionHeader)
+	if session == "" {
+		return conversation(body)
 	}
-	return conv
+	var req struct {
+		Messages []json.RawMessage `json:"messages"`
+	}
+	json.Unmarshal(body, &req)
+	h := sha256.New()
+	for _, m := range req.Messages {
+		var role struct {
+			Role string `json:"role"`
+		}
+		json.Unmarshal(m, &role)
+		if role.Role != "system" && role.Role != "developer" {
+			h.Write(m)
+			break
+		}
+	}
+	return session + "/" + hex.EncodeToString(h.Sum(nil))[:32]
 }
 
 // serveClaude answers fx's Claude requests with the claude command, which

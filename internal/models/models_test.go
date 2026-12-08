@@ -291,10 +291,10 @@ func TestDefaultMakesTheFirstProviderFxs(t *testing.T) {
 func TestProxyMeasuresCalls(t *testing.T) {
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if strings.Contains(r.URL.RawQuery, "zipped") {
-			// gzip with no Content-Encoding, as OpenCode sent some 403s.
+			// gzip with no Content-Encoding, as some providers send errors.
 			w.WriteHeader(http.StatusForbidden)
 			z := gzip.NewWriter(w)
-			z.Write([]byte(`{"error":{"message":"subscription ended"}}`))
+			z.Write([]byte(`{"error":{"message":"forbidden"}}`))
 			z.Close()
 			return
 		}
@@ -340,7 +340,7 @@ func TestProxyMeasuresCalls(t *testing.T) {
 			zipped = string(answer)
 		}
 	}
-	if zipped != `{"error":{"message":"subscription ended"}}` {
+	if zipped != `{"error":{"message":"forbidden"}}` {
 		t.Fatalf("fx got %q", zipped)
 	}
 	http.Get(proxy.URL + "/go/models")
@@ -353,7 +353,7 @@ func TestProxyMeasuresCalls(t *testing.T) {
 	if whole := calls[3]; whole.First != 0 || whole.Gap != 0 || whole.Out != 42 {
 		t.Fatalf("whole %+v", whole)
 	}
-	if calls[2].Error != `{"error":{"message":"subscription ended"}}` {
+	if calls[2].Error != `{"error":{"message":"forbidden"}}` {
 		t.Fatalf("zipped %+v", calls[2])
 	}
 	ok, failed := calls[0], calls[1]
@@ -537,6 +537,9 @@ func TestClaudeConversationIsTheSession(t *testing.T) {
 	}
 	if ask("a", hi) != ask("a", later) {
 		t.Error("a session's turns are not one conversation")
+	}
+	if ask("a", hi) != ask("a", `{"messages":[{"role":"system","content":"notes changed"},{"role":"user","content":"hi"}]}`) {
+		t.Error("a session's conversation changed with its system messages")
 	}
 	if ask("", hi) != conversation([]byte(hi)) {
 		t.Error("a request without a session is not named by its messages")
