@@ -612,6 +612,17 @@ func (m *Models) serveGrok(w http.ResponseWriter, r *http.Request, rest string) 
 	proxy.ServeHTTP(w, r)
 }
 
+// claudeConversation names the conversation of a request to the Claude
+// bridge: fx names the den session it runs, and a subagent of that session
+// differs by its opening messages.
+func claudeConversation(r *http.Request, body []byte) string {
+	conv := conversation(body)
+	if session := r.Header.Get(claude.SessionHeader); session != "" {
+		conv = session + "/" + conv
+	}
+	return conv
+}
+
 // serveClaude answers fx's Claude requests with the claude command, which
 // runs on den's own and never sees the agent.
 func (m *Models) serveClaude(w http.ResponseWriter, r *http.Request, rest string) {
@@ -630,7 +641,7 @@ func (m *Models) serveClaude(w http.ResponseWriter, r *http.Request, rest string
 		}
 		start := time.Now()
 		w = &metered{ResponseWriter: w, meter: m.measure(nil, start, "claude", readAsked(body), http.StatusOK)}
-		m.claude.Chat(w, r, body, conversation(body))
+		m.claude.Chat(w, r, body, claudeConversation(r, body))
 		w.(*metered).meter.finish()
 	default:
 		http.Error(w, "den passes on only Claude's chat completions and models", http.StatusNotFound)
