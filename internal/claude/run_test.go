@@ -10,8 +10,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/unsady/den/internal/config"
 )
 
 // serve answers every download with body and counts the requests.
@@ -143,8 +141,11 @@ func TestCheck(t *testing.T) {
 }
 
 func TestTranscripts(t *testing.T) {
-	cfg := config.Config{State: t.TempDir()}
-	c := New(cfg)
+	c := withState(t)
+	if err := c.Save("sk-ant-oat01-x"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := c.cfg
 	project := filepath.Join(ConfigDir(cfg), "projects", "-var-lib-den-claude-work")
 	for _, f := range []string{"a.jsonl", "a/tool-results/x.txt", "b.jsonl"} {
 		path := filepath.Join(project, f)
@@ -168,6 +169,26 @@ func TestTranscripts(t *testing.T) {
 		t.Errorf("b.jsonl is gone: %v", err)
 	}
 
+	// Sweep keeps only what the last Close kept to resume.
+	for _, f := range []string{"kept.jsonl", "kept/sub", "gone.jsonl", "gone/sub"} {
+		os.MkdirAll(filepath.Dir(filepath.Join(project, f)), 0o700)
+		os.WriteFile(filepath.Join(project, f), nil, 0o600)
+	}
+	os.MkdirAll(filepath.Dir(resumableFile(cfg)), 0o700)
+	os.WriteFile(resumableFile(cfg), []byte(`[{"claude_id":"kept","seen":["x"]},{"claude_id":"../b"}]`), 0o600)
+	if err := Sweep(cfg); err != nil {
+		t.Fatal(err)
+	}
+	for f, want := range map[string]bool{"kept.jsonl": true, "kept/sub": true, "gone.jsonl": false, "gone": false, "b.jsonl": false} {
+		if _, err := os.Stat(filepath.Join(project, f)); (err == nil) != want {
+			t.Errorf("%s kept = %v, want %v", f, err == nil, want)
+		}
+	}
+
+	// Without Claude, nothing is kept.
+	if err := c.Disconnect(); err != nil {
+		t.Fatal(err)
+	}
 	if err := Sweep(cfg); err != nil {
 		t.Fatal(err)
 	}

@@ -39,6 +39,10 @@ type bridge struct {
 	// free reports the memory the container has left, and false when it
 	// cannot tell. Zero reads the cgroup.
 	free func() (int64, bool)
+	// closing is set once Close begins, which then waits for the requests
+	// in active.
+	closing bool
+	active  sync.WaitGroup
 }
 
 // minFree is the memory a process over the limit needs, with some to
@@ -89,9 +93,11 @@ func cgroupValue(path string) (int64, bool) {
 
 // closedSession is what the bridge keeps of a session to resume it.
 type closedSession struct {
-	key, claudeID string
-	seen          []string
-	echo          string
+	// conv names fx's conversation, and model the one claude ran it on.
+	conv, model string
+	claudeID    string
+	seen        []string
+	echo        string
 	// why is the reason the process was closed.
 	why string
 	// exited is closed when the process has ended.
@@ -125,6 +131,7 @@ type session struct {
 	// conv names fx's conversation and key what the process cannot change:
 	// the model and the tools.
 	conv, key string
+	model     string
 	tools     []tool
 
 	cmd    *exec.Cmd
@@ -295,6 +302,16 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 		http.Error(w, fmt.Sprintf("%q is not a Claude model", req.Model), http.StatusBadRequest)
 		return
 	}
+	c.bridge.mu.Lock()
+	if c.bridge.closing {
+		c.bridge.mu.Unlock()
+		http.Error(w, "den is stopping", http.StatusServiceUnavailable)
+		return
+	}
+	c.bridge.active.Add(1)
+	c.bridge.mu.Unlock()
+	defer c.bridge.active.Done()
+
 	token, err := c.Token()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnauthorized)
@@ -335,7 +352,7 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 		c.interruptHeld(conv)
 
 		var resume string
-		closed, tail := c.reopen(msgs, fps, key)
+		closed, tail := c.reopen(msgs, fps, req.Model)
 		if closed != nil {
 			// Two processes must not write the same transcript.
 			select {
@@ -515,13 +532,14 @@ func joinUsers(msgs []message) turn {
 	return t
 }
 
-// reopen takes the closed session that the request continues, with the user
-// turn it adds.
-func (c *Claude) reopen(msgs []message, fps []string, key string) (*closedSession, []message) {
+// reopen takes the closed session that the request continues on model,
+// with the user turn it adds. The tools may have changed: the new process
+// gets the request's own.
+func (c *Claude) reopen(msgs []message, fps []string, model string) (*closedSession, []message) {
 	c.bridge.mu.Lock()
 	defer c.bridge.mu.Unlock()
 	for i, cs := range c.bridge.closed {
-		if cs.key != key {
+		if cs.model != model {
 			continue
 		}
 		if tail, reason := turnTail(msgs, fps, cs.seen, cs.echo); reason == "" {
@@ -561,7 +579,7 @@ func (c *Claude) closeIdle(s *session) {
 func (c *Claude) retire(s *session, why string) {
 	s.mu.Lock()
 	s.busy = true
-	cs := &closedSession{key: s.key, claudeID: s.claudeID, seen: s.seen, echo: s.echo, why: why, exited: s.exited}
+	cs := &closedSession{conv: s.conv, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, why: why, exited: s.exited}
 	s.mu.Unlock()
 	if why == "limit" {
 		cs.why = "idle"
@@ -797,7 +815,7 @@ func (c *Claude) start(token string, req request, system, conv, key, resume stri
 		return nil, err
 	}
 	s := &session{
-		id: id, conv: conv, key: key, tools: req.Tools,
+		id: id, conv: conv, key: key, model: req.Model, tools: req.Tools,
 		cmd: cmd, dir: dir, stdin: stdin,
 		events:  make(chan event, 256),
 		done:    make(chan struct{}),
