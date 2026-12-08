@@ -285,7 +285,7 @@ func quiet(err error) error {
 
 func running(c hostConfig) bool {
 	out, err := c.engine().command("inspect", c.Name).Output()
-	return err == nil && strings.Contains(string(out), `"running"`)
+	return err == nil && c.engine().running(out)
 }
 
 func start(c hostConfig) error {

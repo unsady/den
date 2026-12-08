@@ -66,3 +66,24 @@ func TestPrevious(t *testing.T) {
 		}
 	}
 }
+
+func TestRunning(t *testing.T) {
+	cases := []struct {
+		e       engine
+		inspect string
+		want    bool
+	}{
+		{appleContainer, `[{"configuration":{"id":"den","labels":{"note":"running"}},"status":{"state":"running"}}]`, true},
+		{appleContainer, `[{"configuration":{"id":"den","labels":{"note":"running"}},"status":{"state":"stopped"}}]`, false},
+		{docker, `[{"Id":"x","State":{"Status":"running","Running":true}}]`, true},
+		{docker, `[{"Id":"x","State":{"Status":"exited","Running":false},"Config":{"Env":["NOTE=\"running\""]}}]`, false},
+		{podman, `[{"State":{"Running":true}}]`, true},
+		{docker, `not json`, false},
+		{docker, `[]`, false},
+	}
+	for _, tc := range cases {
+		if got := tc.e.running([]byte(tc.inspect)); got != tc.want {
+			t.Errorf("%s %s: %v, want %v", tc.e, tc.inspect, got, tc.want)
+		}
+	}
+}
