@@ -185,7 +185,11 @@ func (m *Models) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The path only extends the provider's own: the key goes to its host
-	// alone.
+	// alone. JoinPath leaves out the leading slash when the saved address
+	// has no path, as https://api.deepseek.com, and Go then refuses to send.
+	if base.Path == "" {
+		base.Path = "/"
+	}
 	target := base.JoinPath(rest)
 	target.RawQuery = r.URL.RawQuery
 
