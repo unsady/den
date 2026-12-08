@@ -101,6 +101,11 @@ func (m *Models) Restore() {
 	m.claude.Restore()
 }
 
+// ForgetSession drops what the Claude bridge holds of den's session id.
+func (m *Models) ForgetSession(id string) {
+	m.claude.ForgetSession(id)
+}
+
 // Close keeps what the Claude bridge can resume for den's next start.
 func (m *Models) Close() error {
 	return m.claude.Close()

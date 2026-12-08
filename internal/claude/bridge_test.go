@@ -863,10 +863,18 @@ func TestRestartResumes(t *testing.T) {
 	if s, c := h.counts(); s != 0 || c != 1 {
 		t.Fatalf("%d live, %d closed after Close, want 0 and 1", s, c)
 	}
+	// The fake claude keeps no transcript; the real one does.
+	kept := readResumable(h.c.cfg)
+	if len(kept) != 1 {
+		t.Fatalf("kept %+v", kept)
+	}
+	transcript := filepath.Join(ConfigDir(h.c.cfg), "projects", "work", kept[0].ClaudeID+".jsonl")
+	os.MkdirAll(filepath.Dir(transcript), 0o700)
+	os.WriteFile(transcript, nil, 0o600)
 
 	// den starts again: the bridge knows nothing until Restore.
 	h.c.bridge.mu.Lock()
-	h.c.bridge.closed = nil
+	h.c.bridge.closed, h.c.bridge.closing = nil, false
 	h.c.bridge.mu.Unlock()
 	h.c.Restore()
 	if _, err := os.Stat(resumableFile(h.c.cfg)); !os.IsNotExist(err) {
@@ -882,5 +890,41 @@ func TestRestartResumes(t *testing.T) {
 	}
 	if strings.Contains(log, "conversation-checkpoint") {
 		t.Errorf("the conversation was retold:\n%s", log)
+	}
+}
+
+func TestCloseRefusesNewRequests(t *testing.T) {
+	h := setup(t, "text")
+	if err := h.c.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if status, body := h.ask(true, user("hi")); status != http.StatusServiceUnavailable {
+		t.Errorf("status %d after Close: %s", status, body)
+	}
+}
+
+func TestForgetSession(t *testing.T) {
+	c := withState(t)
+	project := filepath.Join(ConfigDir(c.cfg), "projects", "work")
+	os.MkdirAll(project, 0o700)
+	for _, id := range []string{"x1", "y1"} {
+		os.WriteFile(filepath.Join(project, id+".jsonl"), nil, 0o600)
+	}
+	ended := make(chan struct{})
+	close(ended)
+	c.bridge.closed = []*closedSession{
+		{conv: "x/c1", model: "sonnet", claudeID: "x1", exited: ended},
+		{conv: "xy/c1", model: "sonnet", claudeID: "y1", exited: ended},
+	}
+
+	c.ForgetSession("x")
+	if len(c.bridge.closed) != 1 || c.bridge.closed[0].claudeID != "y1" {
+		t.Errorf("closed %+v, want only y1", c.bridge.closed)
+	}
+	if _, err := os.Stat(filepath.Join(project, "x1.jsonl")); !os.IsNotExist(err) {
+		t.Errorf("x1's transcript is kept: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(project, "y1.jsonl")); err != nil {
+		t.Errorf("y1's transcript is gone: %v", err)
 	}
 }

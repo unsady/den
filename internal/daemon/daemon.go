@@ -749,6 +749,7 @@ func (d *daemon) dropSession(ctx context.Context, id string, inFX, inStore bool)
 		}
 		return http.StatusInternalServerError, err
 	}
+	d.models.ForgetSession(id)
 	return http.StatusOK, nil
 }
 

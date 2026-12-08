@@ -10,8 +10,6 @@ import (
 	"runtime"
 	"strings"
 	"testing"
-
-	"github.com/unsady/den/internal/config"
 )
 
 // serve answers every download with body and counts the requests.
@@ -143,8 +141,11 @@ func TestCheck(t *testing.T) {
 }
 
 func TestTranscripts(t *testing.T) {
-	cfg := config.Config{State: t.TempDir()}
-	c := New(cfg)
+	c := withState(t)
+	if err := c.Save("sk-ant-oat01-x"); err != nil {
+		t.Fatal(err)
+	}
+	cfg := c.cfg
 	project := filepath.Join(ConfigDir(cfg), "projects", "-var-lib-den-claude-work")
 	for _, f := range []string{"a.jsonl", "a/tool-results/x.txt", "b.jsonl"} {
 		path := filepath.Join(project, f)
@@ -184,7 +185,10 @@ func TestTranscripts(t *testing.T) {
 		}
 	}
 
-	os.Remove(resumableFile(cfg))
+	// Without Claude, nothing is kept.
+	if err := c.Disconnect(); err != nil {
+		t.Fatal(err)
+	}
 	if err := Sweep(cfg); err != nil {
 		t.Fatal(err)
 	}
