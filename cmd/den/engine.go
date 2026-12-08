@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/json"
 	"fmt"
 	"net"
 	"os"
@@ -93,6 +94,34 @@ func openBrowser(link string) {
 		name = "open"
 	}
 	exec.Command(name, link).Run()
+}
+
+// running reads from the tool's inspect output whether the container runs:
+// Apple's container says it in status, a word in its early releases and
+// an object with the state since; Docker and Podman in State.Status, which
+// a paused or restarting container does not have as running.
+func (e engine) running(inspect []byte) bool {
+	var found []struct {
+		Status json.RawMessage `json:"status"`
+		State  struct {
+			Status string `json:"Status"`
+		} `json:"State"`
+	}
+	if json.Unmarshal(inspect, &found) != nil || len(found) != 1 {
+		return false
+	}
+
+	if e != appleContainer {
+		return found[0].State.Status == "running"
+	}
+	var word string
+	if json.Unmarshal(found[0].Status, &word) == nil {
+		return word == "running"
+	}
+	var status struct {
+		State string `json:"state"`
+	}
+	return json.Unmarshal(found[0].Status, &status) == nil && status.State == "running"
 }
 
 // removeImage removes the image tag. The tool frees the image's space
