@@ -24,8 +24,8 @@ release notes.
 ### Fixed
 
 - With Claude, a new conversation no longer stops another one that waits for its tools, such as a job's, which then had to start over without its thinking and the prompt cache. den told conversations apart by their opening messages, the same in all of them; fx now names each conversation's session.
-- An error a provider sent compressed without saying so, such as OpenCode's for an ended subscription, shows as text instead of binary bytes.
-- `den stats` no longer shows a first token and a writing speed for answers that come whole, such as session titles, which gave Haiku 271,000 tokens a second.
+- An error a provider sent compressed without saying so shows as text instead of binary bytes.
+- `den stats` no longer shows a first token and a writing speed for answers that come whole, such as session titles, which gave impossible speeds.
 - The nightly reflection reads every conversation of the day: den puts them in its prompt, in parts that fit the model, instead of a file that some models skimmed with grep and then saved nothing. A night without conversations no longer starts the agent.
 - When a page comes back empty because it needs JavaScript, the agent opens it in Lightpanda on its own instead of giving up.
 - With Claude, a picture the agent opened with a tool no longer restarts Claude on the next message, which had lost the picture, its thinking and the prompt cache.
