@@ -120,6 +120,14 @@ func TestConversationIsStableAcrossTurns(t *testing.T) {
 	if first != later || first == other || !strings.HasPrefix(first, "den-") {
 		t.Fatalf("%s %s %s", first, later, other)
 	}
+
+	// fx opens with several system messages, the same in every
+	// conversation.
+	one := conversation([]byte(`{"messages":[{"role":"system","content":"s"},{"role":"system","content":"agents"},{"role":"user","content":"hi"}]}`))
+	two := conversation([]byte(`{"messages":[{"role":"system","content":"s"},{"role":"system","content":"agents"},{"role":"user","content":"bye"}]}`))
+	if one == two {
+		t.Fatal("two conversations share a name")
+	}
 }
 
 func TestLogin(t *testing.T) {

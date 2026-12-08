@@ -265,15 +265,24 @@ func unzipError(resp *http.Response) {
 
 // conversation names a chat request's conversation by its opening
 // messages, which stay the same on every turn, so the provider can route
-// all of its turns alike and reuse its cache.
+// all of its turns alike and reuse its cache. fx opens every conversation
+// with the same few system messages, so the name takes them all and the
+// first message after them.
 func conversation(body []byte) string {
 	var req struct {
 		Messages []json.RawMessage `json:"messages"`
 	}
 	json.Unmarshal(body, &req)
 	h := sha256.New()
-	for _, m := range req.Messages[:min(2, len(req.Messages))] {
+	for _, m := range req.Messages {
 		h.Write(m)
+		var role struct {
+			Role string `json:"role"`
+		}
+		json.Unmarshal(m, &role)
+		if role.Role != "system" && role.Role != "developer" {
+			break
+		}
 	}
 	return "den-" + hex.EncodeToString(h.Sum(nil))[:32]
 }
