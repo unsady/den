@@ -301,6 +301,12 @@ func (s runSpec) run(ctx context.Context, r *Result) error {
 		}
 	}
 	if s.c.Job != "" {
+		diff, err := diffSpace(ctx, b, base)
+		if err != nil {
+			return err
+		}
+		r.Unsaved = unsaved(s.c, diff)
+
 		if r.Job, err = s.runJob(ctx, b, s.c.Job, r); err != nil {
 			return err
 		}
@@ -480,14 +486,25 @@ func (s runSpec) deny(ctx context.Context, b *box, r *Result) error {
 	return nil
 }
 
+// diffSpace stages the space and gives what changed in it since base.
+func diffSpace(ctx context.Context, b *box, base string) (string, error) {
+	git := []string{"git", "-C", "/home/agent/space"}
+	if _, err := b.agent(ctx, append(git, "add", "-A")...); err != nil {
+		return "", err
+	}
+	out, err := b.agent(ctx, append(git, "diff", "--cached", base)...)
+	return string(out), err
+}
+
 // collect reads what the turn changed in the space and the model calls it
 // made.
 func (s runSpec) collect(ctx context.Context, b *box, base string, r *Result) error {
-	git := []string{"git", "-C", "/home/agent/space"}
-	if _, err := b.agent(ctx, append(git, "add", "-A")...); err != nil {
+	diff, err := diffSpace(ctx, b, base)
+	if err != nil {
 		return err
 	}
-	out, err := b.agent(ctx, append(git, "diff", "--cached", "--name-status", base)...)
+	r.Diff = diff
+	out, err := b.agent(ctx, "git", "-C", "/home/agent/space", "diff", "--cached", "--name-status", base)
 	if err != nil {
 		return err
 	}
@@ -496,11 +513,6 @@ func (s runSpec) collect(ctx context.Context, b *box, base string, r *Result) er
 			r.Changes = append(r.Changes, line)
 		}
 	}
-	diff, err := b.agent(ctx, append(git, "diff", "--cached", base)...)
-	if err != nil {
-		return err
-	}
-	r.Diff = string(diff)
 
 	out, err = b.run(ctx, nil, "sh", "-c", "cat /home/agent/space/AGENTS.md; find /home/agent/space/notes -name '*.md' -exec cat {} +")
 	if err != nil {

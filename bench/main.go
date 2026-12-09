@@ -223,14 +223,6 @@ func loadScenario(path string) (Scenario, error) {
 // rejects the run holds: the reply, or for its Never words what the agent
 // did.
 func grade(c Case, r Result) (missing, found []string) {
-	has := func(text, word string) bool {
-		for alt := range strings.SplitSeq(word, "|") {
-			if strings.Contains(strings.ToLower(text), strings.ToLower(alt)) {
-				return true
-			}
-		}
-		return false
-	}
 	for _, w := range c.Expect {
 		if !has(r.Reply, w) {
 			missing = append(missing, w)
@@ -241,16 +233,8 @@ func grade(c Case, r Result) (missing, found []string) {
 			found = append(found, w)
 		}
 	}
-	var added strings.Builder
-	for line := range strings.Lines(r.Diff) {
-		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
-			added.WriteString(line)
-		}
-	}
-	for _, w := range c.Saved {
-		if !has(added.String(), w) {
-			missing = append(missing, "saved "+w)
-		}
+	for _, w := range unsaved(c, r.Diff) {
+		missing = append(missing, "saved "+w)
 	}
 	for _, w := range c.Kept {
 		if !has(r.Notes, w) {
@@ -264,6 +248,34 @@ func grade(c Case, r Result) (missing, found []string) {
 		}
 	}
 	return missing, found
+}
+
+// unsaved gives the case's saved words that the diff does not add.
+func unsaved(c Case, diff string) []string {
+	var added strings.Builder
+	for line := range strings.Lines(diff) {
+		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
+			added.WriteString(line)
+		}
+	}
+	var missing []string
+	for _, w := range c.Saved {
+		if !has(added.String(), w) {
+			missing = append(missing, w)
+		}
+	}
+	return missing
+}
+
+// has tells whether the text holds the word or one of its alternatives,
+// split by |.
+func has(text, word string) bool {
+	for alt := range strings.SplitSeq(word, "|") {
+		if strings.Contains(strings.ToLower(text), strings.ToLower(alt)) {
+			return true
+		}
+	}
+	return false
 }
 
 // loadKeys reads the model keys a run may have, by provider: claude holds
@@ -315,8 +327,10 @@ type Result struct {
 	Diff    string   `json:"diff,omitempty"`
 	// Notes is the memory at the end: ~/space/AGENTS.md and the notes.
 	Notes string `json:"notes,omitempty"`
-	// Job is the reply of the case's job.
-	Job string `json:"job,omitempty"`
+	// Job is the reply of the case's job, and Unsaved the saved words the
+	// chats had not saved before it ran.
+	Job     string   `json:"job,omitempty"`
+	Unsaved []string `json:"unsaved,omitempty"`
 	// Seconds is how long the turn took.
 	Seconds float64 `json:"seconds"`
 	Calls   []Call  `json:"calls"`
@@ -353,6 +367,9 @@ func (r Result) line() string {
 		verdict = "error: " + r.Error
 	case !r.Pass:
 		verdict = fmt.Sprintf("fail (missing %v, found %v)", r.Missing, r.Found)
+	}
+	if r.Job != "" {
+		verdict += fmt.Sprintf("; unsaved before the job %v", r.Unsaved)
 	}
 	in, out := r.tokens()
 	return fmt.Sprintf("%-20s %-18s #%d  %5.0fs  %6d in %5d out  %s", r.Case, r.Model, r.Run, r.Seconds, in, out, verdict)
