@@ -8,21 +8,25 @@ COPY . .
 ARG DEN_VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=$DEN_VERSION" -o /out/den ./cmd/den
 
-# whisper-cli transcribes voice messages when DEN_WHISPER_MODEL is set. A
-# local build tunes it for this machine's CPU; the published image sets
-# WHISPER_NATIVE=OFF, so it runs on any CPU of its architecture, a little
-# slower. GCC 12 fails on ggml's arm64 fp16 code, so this uses trixie.
-FROM debian:trixie-slim AS whisper
+# transcribe-cli transcribes voice messages with the model DEN_VOICE_MODEL
+# names. The commit is the one Hex pins: it carries Cohere Transcribe 2,
+# which no release has yet. A local build tunes it for this machine's CPU;
+# the published image sets TRANSCRIBE_NATIVE=OFF, so it runs on any CPU of
+# its architecture, a little slower. One compiler per core: ggml's files take
+# over 100 MB each, and an unbounded -j fills a small builder's memory.
+FROM debian:trixie-slim AS transcribe
 RUN apt-get update && apt-get install -y --no-install-recommends \
         build-essential ca-certificates cmake git && \
     rm -rf /var/lib/apt/lists/*
-ARG WHISPER_VERSION=v1.9.6
-ARG WHISPER_NATIVE=ON
-RUN git clone --depth 1 --branch "$WHISPER_VERSION" https://github.com/ggml-org/whisper.cpp /src && \
-    cmake -S /src -B /src/build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
-        -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF -DGGML_NATIVE="$WHISPER_NATIVE" && \
-    cmake --build /src/build -j --target whisper-cli && \
-    strip /src/build/bin/whisper-cli
+ARG TRANSCRIBE_COMMIT=48a100638f108a5c65ebce08658fb05a08cdf000
+ARG TRANSCRIBE_NATIVE=ON
+RUN git init -q /src && cd /src && \
+    git fetch -q --depth 1 https://github.com/anomalyco/transcribe.cpp "$TRANSCRIBE_COMMIT" && \
+    git checkout -q FETCH_HEAD && \
+    cmake -S /src -B /src/build -DCMAKE_BUILD_TYPE=Release -DTRANSCRIBE_BUILD_TESTS=OFF \
+        -DTRANSCRIBE_USE_SYSTEM_BLAS=OFF -DGGML_NATIVE="$TRANSCRIBE_NATIVE" && \
+    cmake --build /src/build -j"$(nproc)" --target transcribe-cli && \
+    strip /src/build/bin/transcribe-cli
 
 # Lightpanda is a small headless browser the web skill uses for pages that
 # need JavaScript.
@@ -91,7 +95,7 @@ RUN useradd --create-home --uid 1000 --shell /bin/bash agent && \
     mkdir -p /var/lib/den /run/den
 
 COPY --from=build /out/den /usr/local/bin/den
-COPY --from=whisper /src/build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=transcribe /src/build/bin/transcribe-cli /usr/local/bin/transcribe-cli
 COPY --from=downloads /lightpanda /usr/local/bin/lightpanda
 COPY --from=downloads /fx /usr/local/bin/fx
 # Built-in skills belong to root, so the agent can read them but not change

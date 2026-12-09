@@ -44,11 +44,11 @@ type Config struct {
 	TranscribeURL string
 	// TranscribeModel is the model the endpoint is asked for, if it needs one.
 	TranscribeModel string
-	// WhisperModel is the whisper.cpp model den downloads to transcribe
-	// locally, such as large-v3-turbo-q8_0. Unset, nothing is downloaded.
-	WhisperModel string
-	// WhisperLanguage is the spoken language, or auto to detect it.
-	WhisperLanguage string
+	// VoiceModel is the catalog's model den downloads to transcribe
+	// locally, such as parakeet-v3. Unset, nothing is downloaded.
+	VoiceModel string
+	// VoiceLanguage is the spoken language, or auto to detect it.
+	VoiceLanguage string
 	// JobTimeout bounds one job run.
 	JobTimeout time.Duration
 	// ClaudeProcesses is how many idle claude processes den keeps; zero
@@ -78,8 +78,8 @@ func Load() Config {
 
 		TranscribeURL:   os.Getenv("DEN_TRANSCRIBE_URL"),
 		TranscribeModel: os.Getenv("DEN_TRANSCRIBE_MODEL"),
-		WhisperModel:    os.Getenv("DEN_WHISPER_MODEL"),
-		WhisperLanguage: env("DEN_WHISPER_LANGUAGE", "auto"),
+		VoiceModel:      os.Getenv("DEN_VOICE_MODEL"),
+		VoiceLanguage:   env("DEN_VOICE_LANGUAGE", "auto"),
 
 		JobTimeout: 30 * time.Minute,
 	}

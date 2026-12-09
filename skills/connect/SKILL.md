@@ -15,7 +15,7 @@ The user connects services and changes settings in a terminal on their computer,
 | Their own API | `den service add` |
 | A Postgres database, read-only | `den db add --about "<what it holds>" <name>`, with `--ssh user@server` when only the server reaches it; they first create a role that can only read, as the guide says |
 | Another model provider or a subscription | `den login <provider>`, or `den connect codex`, `grok`, `claude` |
-| Voice messages | `DEN_WHISPER_MODEL` in `env` in `~/.config/den/config.json`, then `den restart` |
+| Voice messages | `den config set DEN_VOICE_MODEL <model>`, with a model from den's voice guide |
 
 For their own API, find its docs, then write the whole command for them, with a short name, the API's https address, the header if it is not `Authorization: Bearer`, and an `--about` with what it does, its main endpoints, and its docs' address:
 

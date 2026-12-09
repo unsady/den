@@ -20,7 +20,7 @@ const configUsage = `Usage:
 
 A name is memory (such as 2G), cpus, runtime (container, docker, or
 podman), or a variable of den's environment in capitals, such as
-DEN_WHISPER_MODEL.
+DEN_VOICE_MODEL.
 `
 
 // envName is the name of a variable of the environment, such as TZ.
@@ -100,7 +100,7 @@ func (c hostConfig) set(name, value string) (hostConfig, error) {
 // unset drops the variable name from den's environment.
 func (c hostConfig) unset(name string) (hostConfig, error) {
 	if !envName.MatchString(name) {
-		return c, fmt.Errorf("only a variable of the environment can be unset, such as DEN_WHISPER_MODEL; set %s instead", name)
+		return c, fmt.Errorf("only a variable of the environment can be unset, such as DEN_VOICE_MODEL; set %s instead", name)
 	}
 	if _, ok := c.Env[name]; !ok {
 		return c, fmt.Errorf("den's environment has no %s", name)

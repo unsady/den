@@ -8,6 +8,8 @@ release notes.
 
 ### Changed
 
+- Voice messages go through transcribe.cpp, and `DEN_VOICE_MODEL` picks one of six models, such as `parakeet-v3` for 25 European languages, `gigaam-v3` for Russian, or `cohere-transcribe-2-nano`; the guide lists their languages and memory. They replace `DEN_WHISPER_MODEL` and `DEN_WHISPER_LANGUAGE`, which den no longer reads: set `DEN_VOICE_MODEL` and `DEN_VOICE_LANGUAGE` instead. den deletes the model a new one replaces.
+
 - den's container joins a network of its own, so the agent can no longer reach your other containers, such as a development database without a password. It takes effect at the next `den update` or `den restart`.
 
 ### Added

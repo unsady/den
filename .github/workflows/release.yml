@@ -69,7 +69,7 @@ jobs:
           platforms: ${{ matrix.platform }}
           build-args: |
             DEN_VERSION=${{ github.ref_name }}
-            WHISPER_NATIVE=OFF
+            TRANSCRIBE_NATIVE=OFF
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.version=${{ github.ref_name }}

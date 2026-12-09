@@ -39,7 +39,7 @@ Usage:
   den logs [-f]                 den's log
   den config [set <name> <value>... | unset <name>]
                                 Show the settings, or change some, such as memory or
-                                DEN_WHISPER_MODEL, and restart den
+                                DEN_VOICE_MODEL, and restart den
   den fx [<args>]               Run fx as the agent, such as den fx for a terminal chat
   den shell                     A shell as the agent
   den login [--model <id>] [--base-url <url>] <provider>

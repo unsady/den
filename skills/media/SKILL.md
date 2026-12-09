@@ -57,7 +57,7 @@ Subtitles take seconds, so try them before any transcription.
 
 How long transcription takes depends on the machine and the model, so measure it on the first minute instead of guessing. A turn and a den job each end after 30 minutes.
 
-The local model is set by `DEN_WHISPER_MODEL`. When that variable is empty, there is no local model: tell the user.
+The local model is set by `DEN_VOICE_MODEL`. When that variable is empty, there is no local model: tell the user.
 
 ffmpeg converts the audio. Install it once, if `command -v ffmpeg` finds nothing:
 
@@ -72,12 +72,12 @@ cp /tmp/ffmpeg-*-static/ffmpeg ~/.local/bin/ && rm -rf /tmp/ffmpeg-*-static
    cd ~/media
    yt-dlp -f bestaudio -o "%(id)s.%(ext)s" "<url>"
    ffmpeg -loglevel error -t 60 -i <id>.<ext> -ar 16000 -ac 1 <id>-start.wav
-   model="$DEN_STATE/models/ggml-$DEN_WHISPER_MODEL.bin"
-   s=$(date +%s); whisper-cli --no-timestamps --language <lang> --threads "$(nproc)" --model "$model" \
-     --file <id>-start.wav > <id>-start.txt 2> <id>-start.log; echo "$(( $(date +%s) - s )) seconds"
+   model="$DEN_STATE/models/$DEN_VOICE_MODEL.gguf"
+   s=$(date +%s); transcribe-cli -q --threads "$(nproc)" --model "$model" --language <lang> \
+     --output <id>-start.txt <id>-start.wav > <id>-start.log; echo "$(( $(date +%s) - s )) seconds"
    ```
 
-   Set `<lang>` to the video's language from the details, or `auto` when it is unknown; then `grep -o "auto-detected language: [a-z]*" <id>-start.log` names it for the full run. Never use `DEN_WHISPER_LANGUAGE` here: it is the user's language for voice messages, and a wrong language garbles the text.
+   Set `<lang>` to the video's language from the details; when it is unknown, leave `--language` out, and `grep -o "detected-language: [a-z]*" <id>-start.log` names it for the full run. Never use `DEN_VOICE_LANGUAGE` here: it is the user's language for voice messages, and a wrong language garbles the text. A model that knows one language, such as `gigaam-v3`, cannot transcribe others: tell the user.
 
 2. Estimate the whole: the seconds the minute took, times the audio's length in minutes. The first minute already tells you what the video is about.
 
@@ -89,8 +89,8 @@ cp /tmp/ffmpeg-*-static/ffmpeg ~/.local/bin/ && rm -rf /tmp/ffmpeg-*-static
 
    ```bash
    ffmpeg -loglevel error -i <id>.<ext> -ar 16000 -ac 1 <id>.wav
-   whisper-cli --no-prints --no-timestamps --language <lang> --threads "$(nproc)" --model "$model" \
-     --file <id>.wav > <id>.txt
+   transcribe-cli -q --threads "$(nproc)" --model "$model" --language <lang> \
+     --output <id>.txt <id>.wav > /dev/null
    ```
 
 - `ffmpeg -ss <start> -to <end>` cuts a time range.

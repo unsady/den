@@ -1,14 +1,16 @@
 // Package transcribe turns voice messages into text, either locally with
-// whisper.cpp or through a service with OpenAI's transcription API.
+// transcribe.cpp or through a service with OpenAI's transcription API.
 //
-// Local transcription starts whisper-cli for each message, so the model
+// Local transcription starts transcribe-cli for each message, so the model
 // takes memory only while it works. The model is downloaded once into den's
-// state when DEN_WHISPER_MODEL names one.
+// state when DEN_VOICE_MODEL names one from the catalog.
 package transcribe
 
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -18,7 +20,6 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
@@ -28,17 +29,14 @@ import (
 	"github.com/unsady/den/internal/proc"
 )
 
-// ErrNotConfigured means neither DEN_TRANSCRIBE_URL nor DEN_WHISPER_MODEL is set.
+// ErrNotConfigured means neither DEN_TRANSCRIBE_URL nor DEN_VOICE_MODEL is set.
 var ErrNotConfigured = errors.New("no speech-to-text is set up")
 
-// Models is where whisper.cpp models are downloaded from. Tests point it at
-// a local server.
-var Models = "https://huggingface.co/ggerganov/whisper.cpp/resolve/main"
+// Hub is where models are downloaded from. Tests point it at a local server.
+var Hub = "https://huggingface.co"
 
 // timeout bounds one transcription, a minute of speech on a slow CPU included.
 const timeout = 3 * time.Minute
-
-var modelName = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]*$`)
 
 // Text returns what the voice message at path says. audio is its contents.
 // A service named by DEN_TRANSCRIBE_URL takes precedence over a local model.
@@ -49,45 +47,63 @@ func Text(ctx context.Context, cfg config.Config, path string, audio []byte) (st
 	switch {
 	case cfg.TranscribeURL != "":
 		return remote(ctx, cfg, filepath.Base(path), audio)
-	case cfg.WhisperModel != "":
+	case cfg.VoiceModel != "":
 		return local(ctx, cfg, path)
 	}
 	return "", ErrNotConfigured
 }
 
-// ModelPath is where the local model lives once downloaded.
+// ModelPath is where the local model lives once downloaded. The media skill
+// finds it at the same place.
 func ModelPath(cfg config.Config) string {
-	return filepath.Join(cfg.State, "models", "ggml-"+cfg.WhisperModel+".bin")
+	return filepath.Join(cfg.State, "models", cfg.VoiceModel+".gguf")
 }
 
-// Prepare downloads the local model when it is set and missing.
+func model(cfg config.Config) (Model, error) {
+	m, ok := Find(cfg.VoiceModel)
+	if !ok {
+		return m, fmt.Errorf("DEN_VOICE_MODEL %q is not one of den's models: %s", cfg.VoiceModel, IDs())
+	}
+	return m, nil
+}
+
+// Prepare downloads the local model when it is set and missing, then
+// deletes the models it replaced.
 func Prepare(ctx context.Context, cfg config.Config) error {
-	if cfg.WhisperModel == "" || cfg.TranscribeURL != "" {
+	if cfg.VoiceModel == "" || cfg.TranscribeURL != "" {
 		return nil
 	}
-	if !modelName.MatchString(cfg.WhisperModel) {
-		return fmt.Errorf("DEN_WHISPER_MODEL %q is not a whisper.cpp model name", cfg.WhisperModel)
+	m, err := model(cfg)
+	if err != nil {
+		return err
 	}
 	path := ModelPath(cfg)
-	if _, err := os.Stat(path); err == nil {
-		return nil
+	if info, err := os.Stat(path); err != nil || info.Size() != m.Size {
+		if err := download(ctx, m, path); err != nil {
+			return err
+		}
 	}
+	return removeOthers(path)
+}
+
+func download(ctx context.Context, m Model, path string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
 
-	log.Printf("transcribe: downloading the whisper model %s", cfg.WhisperModel)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, Models+"/ggml-"+cfg.WhisperModel+".bin", nil)
+	log.Printf("transcribe: downloading the voice model %s (%d MB)", m.ID, m.Size>>20)
+	url := Hub + "/" + m.Repo + "/resolve/" + m.Revision + "/" + m.File
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return err
 	}
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
-		return fmt.Errorf("downloading %s: %w", cfg.WhisperModel, err)
+		return fmt.Errorf("downloading %s: %w", m.ID, err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("downloading %s: HTTP %d", cfg.WhisperModel, resp.StatusCode)
+		return fmt.Errorf("downloading %s: HTTP %d", m.ID, resp.StatusCode)
 	}
 
 	part := path + ".part"
@@ -95,38 +111,73 @@ func Prepare(ctx context.Context, cfg config.Config) error {
 	if err != nil {
 		return err
 	}
-	n, err := io.Copy(f, resp.Body)
+	sum := sha256.New()
+	n, err := io.Copy(io.MultiWriter(f, sum), resp.Body)
 	if closeErr := f.Close(); err == nil {
 		err = closeErr
+	}
+	if err == nil && (n != m.Size || hex.EncodeToString(sum.Sum(nil)) != m.SHA256) {
+		err = fmt.Errorf("got %d bytes that do not match the pinned file", n)
 	}
 	if err == nil {
 		err = os.Rename(part, path)
 	}
 	if err != nil {
 		os.Remove(part)
-		return fmt.Errorf("downloading %s: %w", cfg.WhisperModel, err)
+		return fmt.Errorf("downloading %s: %w", m.ID, err)
 	}
-	log.Printf("transcribe: downloaded %s (%d MB)", cfg.WhisperModel, n>>20)
+	log.Printf("transcribe: downloaded %s", m.ID)
 	return nil
 }
 
-// script converts Telegram's Ogg Opus to the WAV whisper-cli reads and
-// prints the transcript without timestamps.
+// removeOthers deletes every file in the models folder but keep, such as
+// the model DEN_VOICE_MODEL named before.
+func removeOthers(keep string) error {
+	dir := filepath.Dir(keep)
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		path := filepath.Join(dir, e.Name())
+		if path == keep || e.IsDir() {
+			continue
+		}
+		if err := os.Remove(path); err != nil {
+			return err
+		}
+		log.Printf("transcribe: deleted %s", e.Name())
+	}
+	return nil
+}
+
+// script converts Telegram's Ogg Opus to the WAV transcribe-cli reads and
+// prints the transcript. A language, when given, goes to the model.
 const script = `set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 opusdec --quiet --rate 16000 "$1" "$tmp/voice.wav"
-whisper-cli --no-prints --no-timestamps --language "$2" --threads "$3" --model "$4" --file "$tmp/voice.wav"`
+transcribe-cli -q --threads "$3" --model "$4" ${2:+--language "$2"} --output "$tmp/text" "$tmp/voice.wav" >/dev/null
+cat "$tmp/text"`
 
-// local runs whisper-cli as the agent, which owns the saved message.
+// local runs transcribe-cli as the agent, which owns the saved message.
 func local(ctx context.Context, cfg config.Config, path string) (string, error) {
-	model := ModelPath(cfg)
-	if _, err := os.Stat(model); err != nil {
-		return "", fmt.Errorf("the whisper model %s is not downloaded yet; den's log shows the download", cfg.WhisperModel)
+	m, err := model(cfg)
+	if err != nil {
+		return "", err
+	}
+	file := ModelPath(cfg)
+	if info, err := os.Stat(file); err != nil || info.Size() != m.Size {
+		return "", fmt.Errorf("the voice model %s is not downloaded yet; den's log shows the download", m.ID)
+	}
+	// A model that knows one language or detects it ignores the hint.
+	language := cfg.VoiceLanguage
+	if language == "auto" {
+		language = ""
 	}
 
 	cmd, err := proc.Command(ctx, cfg, "/bin/sh", "-c", script, "transcribe",
-		path, cfg.WhisperLanguage, strconv.Itoa(runtime.NumCPU()), model)
+		path, language, strconv.Itoa(runtime.NumCPU()), file)
 	if err != nil {
 		return "", err
 	}
@@ -136,12 +187,12 @@ func local(ctx context.Context, cfg config.Config, path string) (string, error) 
 	ooms := proc.OOMKills()
 	if err := cmd.Run(); err != nil {
 		if ctx.Err() != nil {
-			return "", fmt.Errorf("whisper did not finish in %s", timeout)
+			return "", fmt.Errorf("the voice model did not finish in %s", timeout)
 		}
 		if proc.OutOfMemory(err, ooms) {
-			return "", fmt.Errorf("whisper ran out of memory: the container has %s; a smaller DEN_WHISPER_MODEL needs less", proc.MemoryLimit())
+			return "", fmt.Errorf("the voice model ran out of memory: the container has %s; a smaller DEN_VOICE_MODEL needs less", proc.MemoryLimit())
 		}
-		return "", fmt.Errorf("whisper failed: %v: %s", err, clip(stderr.String()))
+		return "", fmt.Errorf("the voice model failed: %v: %s", err, clip(stderr.String()))
 	}
 	return strings.Join(strings.Fields(stdout.String()), " "), nil
 }
@@ -156,8 +207,8 @@ func remote(ctx context.Context, cfg config.Config, name string, audio []byte) (
 	if cfg.TranscribeModel != "" {
 		_ = form.WriteField("model", cfg.TranscribeModel)
 	}
-	if cfg.WhisperLanguage != "" && cfg.WhisperLanguage != "auto" {
-		_ = form.WriteField("language", cfg.WhisperLanguage)
+	if cfg.VoiceLanguage != "" && cfg.VoiceLanguage != "auto" {
+		_ = form.WriteField("language", cfg.VoiceLanguage)
 	}
 	_ = form.WriteField("response_format", "json")
 	_ = form.Close()

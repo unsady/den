@@ -40,13 +40,13 @@ jobs:
           tags: den:ci
           build-args: |
             DEN_VERSION=ci
-            WHISPER_NATIVE=OFF
+            TRANSCRIBE_NATIVE=OFF
           cache-from: type=gha
           cache-to: type=gha,mode=max
       - run: |
           docker run --rm den:ci den version
           docker run --rm den:ci fx --version
-          docker run --rm den:ci sh -c 'command -v whisper-cli && command -v lightpanda && command -v sqlite3'
+          docker run --rm den:ci sh -c 'command -v transcribe-cli && command -v lightpanda && command -v sqlite3'
 
   # den on a Linux host with each container tool, up to the Telegram token,
   # then a turn and a job.

@@ -16,15 +16,15 @@ func TestConfigSet(t *testing.T) {
 	if err != nil || got.CPUs != 4 {
 		t.Fatalf("cpus: %+v, %v", got, err)
 	}
-	got, err = got.set("DEN_WHISPER_MODEL", "small-q8_0")
-	if err != nil || got.Env["DEN_WHISPER_MODEL"] != "small-q8_0" || got.Env["TZ"] != "UTC" {
+	got, err = got.set("DEN_VOICE_MODEL", "parakeet-v3")
+	if err != nil || got.Env["DEN_VOICE_MODEL"] != "parakeet-v3" || got.Env["TZ"] != "UTC" {
 		t.Fatalf("env: %+v, %v", got, err)
 	}
 	// The config it came from keeps its own environment.
-	if _, ok := c.Env["DEN_WHISPER_MODEL"]; ok {
+	if _, ok := c.Env["DEN_VOICE_MODEL"]; ok {
 		t.Fatal("set changed the original's environment")
 	}
-	got, err = got.unset("DEN_WHISPER_MODEL")
+	got, err = got.unset("DEN_VOICE_MODEL")
 	if err != nil || len(got.Env) != 1 {
 		t.Fatalf("unset: %+v, %v", got, err)
 	}
