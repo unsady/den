@@ -1,0 +1,404 @@
+package main
+
+import (
+	"archive/tar"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// engine is the tool that runs containers: Apple's container on a Mac, or
+// Docker, which Podman can stand in for.
+type engine string
+
+func pickEngine() engine {
+	if runtime.GOOS == "darwin" {
+		if _, err := exec.LookPath("container"); err == nil {
+			return "container"
+		}
+	}
+	if _, err := exec.LookPath("docker"); err == nil {
+		return "docker"
+	}
+	return "podman"
+}
+
+func (e engine) command(ctx context.Context, args ...string) *exec.Cmd {
+	return exec.CommandContext(ctx, string(e), args...)
+}
+
+func (e engine) start(ctx context.Context, name, image, zone string) error {
+	args := []string{"run", "-d", "--name", name, "-e", "TZ=" + zone}
+	// The Claude bridge runs a process of about 250 MB per conversation.
+	if e == "container" {
+		args = append(args, "-c", "2", "-m", "2G")
+	} else {
+		args = append(args, "--cpus", "2", "-m", "2g")
+	}
+	out, err := e.command(ctx, append(args, image)...).CombinedOutput()
+	if err != nil {
+		return fmt.Errorf("start: %v: %s", err, out)
+	}
+	return nil
+}
+
+// remove deletes the container and the volumes it made.
+func (e engine) remove(name string) {
+	args := []string{"rm", "-f", "-v", name}
+	if e == "container" {
+		args = []string{"delete", "--force", name}
+	}
+	_ = e.command(context.Background(), args...).Run()
+}
+
+// box is one den in its container.
+type box struct {
+	engine engine
+	name   string
+	token  string
+}
+
+// run runs a command in the container as root, with stdin when it is not
+// nil, and returns its output.
+func (b *box) run(ctx context.Context, stdin []byte, args ...string) ([]byte, error) {
+	cmd := b.engine.command(ctx, append([]string{"exec", "-i", b.name}, args...)...)
+	if stdin != nil {
+		cmd.Stdin = bytes.NewReader(stdin)
+	}
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	out, err := cmd.Output()
+	if err != nil {
+		return out, fmt.Errorf("%s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(stderr.String()))
+	}
+	return out, nil
+}
+
+// agent runs a command as the agent's user.
+func (b *box) agent(ctx context.Context, args ...string) ([]byte, error) {
+	return b.run(ctx, nil, append([]string{"runuser", "-u", "agent", "--"}, args...)...)
+}
+
+// api calls the app API from inside the container, as the apps do, and
+// decodes the answer into out when it is not nil.
+func (b *box) api(ctx context.Context, method, path string, body, out any) error {
+	args := []string{"curl", "-sk", "-X", method, "-H", "Authorization: Bearer " + b.token, "-w", "\n%{http_code}"}
+	var stdin []byte
+	if body != nil {
+		stdin, _ = json.Marshal(body)
+		args = append(args, "-H", "Content-Type: application/json", "--data-binary", "@-")
+	}
+	raw, err := b.run(ctx, stdin, append(args, "https://127.0.0.1:4400"+path)...)
+	if err != nil {
+		return err
+	}
+	text := strings.TrimRight(string(raw), "\n")
+	cut := strings.LastIndexByte(text, '\n')
+	if cut < 0 {
+		return fmt.Errorf("%s %s: no answer", method, path)
+	}
+	answer, status := text[:cut], text[cut+1:]
+	if status != "200" {
+		return fmt.Errorf("%s %s: %s %s", method, path, status, answer)
+	}
+	if out == nil {
+		return nil
+	}
+	return json.Unmarshal([]byte(answer), out)
+}
+
+type runSpec struct {
+	engine  engine
+	image   string
+	fixture string
+	keys    map[string]string
+	model   string
+	c       Case
+	n       int
+	timeout time.Duration
+}
+
+func runCase(ctx context.Context, s runSpec) Result {
+	r := Result{Case: s.c.Name, Model: s.model, Run: s.n}
+	if err := s.run(ctx, &r); err != nil {
+		r.Error = err.Error()
+		return r
+	}
+	r.Missing, r.Found = grade(s.c, r.Reply)
+	r.Pass = len(r.Missing) == 0 && len(r.Found) == 0
+	return r
+}
+
+func (s runSpec) run(ctx context.Context, r *Result) error {
+	provider, model, _ := strings.Cut(s.model, "/")
+
+	b := &box{engine: s.engine, name: fmt.Sprintf("den-bench-%d", time.Now().UnixNano())}
+	if err := s.engine.start(ctx, b.name, s.image, eveningZone(time.Now())); err != nil {
+		return err
+	}
+	defer s.engine.remove(b.name)
+
+	if err := waitFor(ctx, 3*time.Minute, func() error {
+		if _, err := b.run(ctx, nil, "test", "-d", "/home/agent/space/.git"); err != nil {
+			return err
+		}
+		out, err := b.run(ctx, nil, "den", "app", "token")
+		if err != nil {
+			return err
+		}
+		if f := strings.Fields(string(out)); len(f) > 0 {
+			b.token = f[0]
+			return nil
+		}
+		return errors.New("no app token")
+	}); err != nil {
+		return fmt.Errorf("den did not start: %w", err)
+	}
+
+	base, err := s.seed(ctx, b)
+	if err != nil {
+		return err
+	}
+	if _, err := b.run(ctx, []byte(s.keys[provider]+"\n"), "den", "connect", provider); err != nil {
+		return err
+	}
+
+	// Jobs den made for itself must not run in the middle of a turn.
+	var jobs []struct {
+		Name string `json:"name"`
+	}
+	if err := b.api(ctx, "GET", "/jobs", nil, &jobs); err != nil {
+		return err
+	}
+	for _, j := range jobs {
+		if _, err := b.run(ctx, nil, "den", "job", "rm", j.Name); err != nil {
+			return err
+		}
+	}
+
+	if err := b.api(ctx, "PUT", "/model", map[string]string{"provider": provider, "model": model}, nil); err != nil {
+		return err
+	}
+
+	started := time.Now()
+	var sent struct {
+		Session string `json:"session"`
+	}
+	if err := b.api(ctx, "POST", "/messages", map[string]any{"text": s.c.Ask, "new": true}, &sent); err != nil {
+		return err
+	}
+	reply, asks, err := s.await(ctx, b, sent.Session)
+	r.Seconds = time.Since(started).Seconds()
+	r.Reply, r.Asks = reply, asks
+	if err != nil {
+		return err
+	}
+
+	if err := s.collect(ctx, b, base, r); err != nil {
+		return err
+	}
+	return nil
+}
+
+// seed puts the fixture in the agent's home and commits the space, so the
+// run's changes show against it. It returns that commit.
+func (s runSpec) seed(ctx context.Context, b *box) (string, error) {
+	var buf bytes.Buffer
+	if err := tarDir(&buf, s.fixture); err != nil {
+		return "", err
+	}
+	if _, err := b.run(ctx, buf.Bytes(), "tar", "-x", "-C", "/home/agent"); err != nil {
+		return "", err
+	}
+	if _, err := b.run(ctx, nil, "chown", "-R", "agent:agent", "/home/agent/space", "/home/agent/archive"); err != nil {
+		return "", err
+	}
+	git := []string{"git", "-C", "/home/agent/space", "-c", "user.name=bench", "-c", "user.email=bench@example.com"}
+	if _, err := b.agent(ctx, append(git, "add", "-A")...); err != nil {
+		return "", err
+	}
+	if _, err := b.agent(ctx, append(git, "commit", "-qm", "bench fixture")...); err != nil {
+		return "", err
+	}
+	out, err := b.agent(ctx, append(git, "rev-parse", "HEAD")...)
+	return strings.TrimSpace(string(out)), err
+}
+
+// await waits for the turn to end, denying each action the agent asks for,
+// and returns the reply and what it asked.
+func (s runSpec) await(ctx context.Context, b *box, session string) (string, []string, error) {
+	var asks []string
+	deadline := time.Now().Add(s.timeout)
+	for {
+		select {
+		case <-ctx.Done():
+			return "", asks, ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		if time.Now().After(deadline) {
+			return "", asks, fmt.Errorf("no reply in %s", s.timeout)
+		}
+
+		var questions []struct {
+			ID   string `json:"id"`
+			Text string `json:"text"`
+		}
+		if err := b.api(ctx, "GET", "/questions", nil, &questions); err != nil {
+			return "", asks, err
+		}
+		for _, q := range questions {
+			asks = append(asks, q.Text)
+			_ = b.api(ctx, "POST", "/questions/"+q.ID, map[string]string{"answer": "deny"}, nil)
+		}
+
+		var setup struct {
+			Running map[string]string `json:"running"`
+		}
+		if err := b.api(ctx, "GET", "/setup", nil, &setup); err != nil {
+			return "", asks, err
+		}
+		if _, running := setup.Running[session]; running {
+			continue
+		}
+		var messages []struct {
+			Mine   bool   `json:"mine"`
+			Text   string `json:"text"`
+			Failed bool   `json:"failed"`
+		}
+		if err := b.api(ctx, "GET", "/sessions/"+session, nil, &messages); err != nil {
+			return "", asks, err
+		}
+		if n := len(messages); n > 0 && !messages[n-1].Mine {
+			last := messages[n-1]
+			if last.Failed {
+				return last.Text, asks, fmt.Errorf("the turn failed: %s", last.Text)
+			}
+			return last.Text, asks, nil
+		}
+	}
+}
+
+// collect reads what the turn changed in the space and the model calls it
+// made.
+func (s runSpec) collect(ctx context.Context, b *box, base string, r *Result) error {
+	git := []string{"git", "-C", "/home/agent/space"}
+	if _, err := b.agent(ctx, append(git, "add", "-A")...); err != nil {
+		return err
+	}
+	out, err := b.agent(ctx, append(git, "diff", "--cached", "--name-status", base)...)
+	if err != nil {
+		return err
+	}
+	for line := range strings.Lines(string(out)) {
+		if line = strings.TrimSpace(line); line != "" {
+			r.Changes = append(r.Changes, line)
+		}
+	}
+	diff, err := b.agent(ctx, append(git, "diff", "--cached", base)...)
+	if err != nil {
+		return err
+	}
+	r.Diff = string(diff)
+
+	out, err = b.run(ctx, nil, "den", "stats", "--json", "--since", "24h")
+	if err != nil {
+		return err
+	}
+	for line := range strings.Lines(string(out)) {
+		var c Call
+		if json.Unmarshal([]byte(line), &c) == nil {
+			r.Calls = append(r.Calls, c)
+		}
+	}
+	return nil
+}
+
+// eveningZone is a time zone where it is now about 7 p.m., so a run does
+// not cross midnight and "today" stays one day.
+func eveningZone(now time.Time) string {
+	offset := 19 - now.UTC().Hour()
+	if offset > 14 {
+		offset -= 24
+	}
+	if offset < -12 {
+		offset += 24
+	}
+	// The sign of Etc zones is the reverse of the offset's.
+	switch {
+	case offset > 0:
+		return "Etc/GMT-" + strconv.Itoa(offset)
+	case offset < 0:
+		return "Etc/GMT+" + strconv.Itoa(-offset)
+	}
+	return "Etc/UTC"
+}
+
+func waitFor(ctx context.Context, limit time.Duration, try func() error) error {
+	deadline := time.Now().Add(limit)
+	for {
+		err := try()
+		if err == nil {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+	}
+}
+
+// tarDir writes the folder's files as a tar stream, their paths relative
+// to it.
+func tarDir(w io.Writer, dir string) error {
+	tw := tar.NewWriter(w)
+	err := filepath.WalkDir(dir, func(path string, d fs.DirEntry, err error) error {
+		if err != nil || path == dir {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		h, err := tar.FileInfoHeader(info, "")
+		if err != nil {
+			return err
+		}
+		rel, _ := filepath.Rel(dir, path)
+		h.Name = filepath.ToSlash(rel)
+		if d.IsDir() {
+			h.Name += "/"
+		}
+		if err := tw.WriteHeader(h); err != nil {
+			return err
+		}
+		if d.IsDir() {
+			return nil
+		}
+		f, err := os.Open(path)
+		if err != nil {
+			return err
+		}
+		defer f.Close()
+		_, err = io.Copy(tw, f)
+		return err
+	})
+	if err != nil {
+		return err
+	}
+	return tw.Close()
+}
