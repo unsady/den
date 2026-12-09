@@ -13,6 +13,7 @@ release notes.
 
 ### Changed
 
+- Compacting a session runs fx's own /compact, so stopping it cancels it cleanly, and when fx refuses, such as with nothing to compact, the apps say why in place of Compact until the next reply, with no error. The mark in the feed shows the session's size before; the context meter shows the new size after the next reply.
 - The desktop app shows the bell and the menu over the main feed only, as the iPhone app does, and not on the notifications, a job's runs or the archive.
 - The agent looks for what you told it in its notes first, with English words, and in past chats only when the notes have nothing. Its rules now live in one system prompt, shorter, without repeats and stale lines.
 - den keeps the markdown copies of past conversations in `archive/` current after every turn, with job runs in `archive/jobs/`, and removes a deleted session's copy, so the agent can search what you told it before.
@@ -23,6 +24,7 @@ release notes.
 
 ### Fixed
 
+- `den map` works with Claude Sonnet 5.5 through an Anthropic API key: it no longer sends a temperature, which that model refuses, to any provider.
 - The agent runs on fx 0.0.19. A new chat's saved settings now name the model den runs it with, not the default provider's model.
 - The apps take a finished `den map` run's progress line away as soon as it ends, not up to ten seconds later, after the agent already answered.
 - `den help` lists `--name` and `--title` as required for `den job add`, as the command asks for them.

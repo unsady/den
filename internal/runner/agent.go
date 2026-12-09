@@ -222,20 +222,25 @@ func blind(err error) bool {
 }
 
 // Compact compacts req.Resume in place, on req's model, between turns.
-func (a *Agent) Compact(ctx context.Context, req Request) (acp.Compaction, error) {
+func (a *Agent) Compact(ctx context.Context, req Request) error {
 	ctx, cancel := context.WithTimeout(ctx, a.cfg.JobTimeout)
 	defer cancel()
 
 	conn, session, _, err := a.open(ctx, req)
 	if err != nil {
-		return acp.Compaction{}, err
+		return err
 	}
-	out, err := conn.Compact(ctx, session)
-	if err != nil {
+	err = conn.Compact(ctx, session)
+	var refused *acp.Error
+	if err != nil && !errors.As(err, &refused) {
+		// The session may be left mid-compaction, so the next turn opens it
+		// anew.
 		a.Close()
-		return out, fmt.Errorf("compact: %w", err)
 	}
-	return out, nil
+	if err != nil {
+		return fmt.Errorf("compact: %w", err)
+	}
+	return nil
 }
 
 // Steer passes text to the turn that runs now, under key, which OnDropped

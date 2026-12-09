@@ -127,7 +127,9 @@ type Event struct {
 	// Memory says a reply's or a result's turn changed the agent's memory.
 	Memory *Memory `json:"memory,omitempty"`
 	// Context is a session's size in tokens, on Context and Compacted, and
-	// Before its size before den compacted it.
+	// Before its size before den compacted it. A Context event that ends
+	// compacting without Failed but with Text is fx's refusal, such as when
+	// there is nothing to compact, until the session's next turn.
 	Context int `json:"context,omitempty"`
 	Before  int `json:"before,omitempty"`
 }

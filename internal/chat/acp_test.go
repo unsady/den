@@ -257,12 +257,6 @@ func fakeACP(args []string) {
 			}
 			session, resume = m.Params.SessionID, m.Params.SessionID
 			answer(m.ID, map[string]any{})
-		case "libfx/compact":
-			// As fx's fork does: in place, under the session's id.
-			f, _ := os.OpenFile("compacted", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
-			fmt.Fprintln(f, m.Params.SessionID)
-			f.Close()
-			answer(m.ID, map[string]any{"compacted": true, "tokensBefore": 50_000, "tokensAfter": 12_000})
 		case "session/cancel":
 			select {
 			case cancel <- struct{}{}:
@@ -277,6 +271,18 @@ func fakeACP(args []string) {
 				} else {
 					text = append(text, block.Text)
 				}
+			}
+			// As fx does for /compact: in place, under the session's id.
+			if len(text) == 1 && text[0] == "/compact" {
+				if _, err := os.Stat("nothing-to-compact"); err == nil {
+					send(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": map[string]any{"code": -32600, "message": "No context to compact."}})
+					continue
+				}
+				f, _ := os.OpenFile("compacted", os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+				fmt.Fprintln(f, m.Params.SessionID)
+				f.Close()
+				answer(m.ID, map[string]any{"stopReason": "end_turn"})
+				continue
 			}
 			// As fx does for a model that cannot see pictures.
 			if images > 0 && strings.HasPrefix(text[0], "blind") {

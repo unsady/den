@@ -333,24 +333,25 @@ func (c *Conn) Resume(ctx context.Context, id, cwd string) error {
 	return err
 }
 
-// Compaction is what came of compacting a session: whether fx compacted it,
-// and its size before and after in fx's estimate of tokens.
-type Compaction struct {
-	Compacted bool `json:"compacted"`
-	Before    int  `json:"tokensBefore"`
-	After     int  `json:"tokensAfter"`
+// Compact compacts session in place, under its id, with fx's /compact
+// prompt. The session must be open and idle. When ctx ends, Prompt's
+// session/cancel stops it with nothing lost. fx refuses one with nothing to
+// compact, or that a hook blocks, with an *Error of code InvalidRequest
+// that says why.
+func (c *Conn) Compact(ctx context.Context, session string) error {
+	res, err := c.Prompt(ctx, session, Prompt{Text: "/compact"}, nil)
+	switch {
+	case res.StopReason == "end_turn":
+		// fx saved it, even when ctx ended while its answer came.
+		return nil
+	case err != nil:
+		return err
+	}
+	return fmt.Errorf("compaction ended: %s", res.StopReason)
 }
 
-// Compact compacts session in place, under its id, with the fx fork's
-// libfx/compact. The session must be open and idle.
-func (c *Conn) Compact(ctx context.Context, session string) (Compaction, error) {
-	var out Compaction
-	raw, err := c.call(ctx, "libfx/compact", map[string]any{"sessionId": session})
-	if err != nil {
-		return out, err
-	}
-	return out, json.Unmarshal(raw, &out)
-}
+// InvalidRequest is JSON-RPC's code for a request the server will not run.
+const InvalidRequest = -32600
 
 // SetModel sets the model of the session and then its reasoning effort,
 // with session/set_config_option for the options "model" and "effort". An
