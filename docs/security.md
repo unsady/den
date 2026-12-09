@@ -14,7 +14,7 @@ How den keeps your accounts safe, and what it does not stop.
   │   model proxy :4100   ◀── model requests, no key ──────────── │
   │   git proxy   :4300   ◀── clone and push, no token ────────── │
   │   mail  :1143, :1025  ◀── IMAP and SMTP, no password ──────── │
-  │   den fetch, den db   ◀── the den command, on a socket ────── │
+  │   den fetch, db, job  ◀── the den command, on a socket ────── │
   │        │                                                      │
   └────────┼──────────────────────────────────────────────────────┘
            │  den adds the key, only for the host it belongs to
