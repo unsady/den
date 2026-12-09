@@ -60,7 +60,7 @@ func TestQueryReadOnly(t *testing.T) {
 	cfg := testDB(t, "DEN_TEST_POSTGRES_WRITER")
 	ctx := context.Background()
 
-	r, err := Query(ctx, cfg, "shop", "SELECT name, email, note FROM customers ORDER BY id")
+	r, err := Query(ctx, cfg, "shop", "", "SELECT name, email, note FROM customers ORDER BY id")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -74,27 +74,27 @@ func TestQueryReadOnly(t *testing.T) {
 		"SET TRANSACTION READ WRITE",
 		"SELECT 1; DELETE FROM customers",
 	} {
-		if _, err := Query(ctx, cfg, "shop", sql); err == nil {
+		if _, err := Query(ctx, cfg, "shop", "", sql); err == nil {
 			t.Errorf("%s: no error", sql)
 		}
 	}
 	// COMMIT ends den's transaction, and nothing runs after it.
-	_, _ = Query(ctx, cfg, "shop", "COMMIT")
-	r, err = Query(ctx, cfg, "shop", "SELECT count(*) FROM customers")
+	_, _ = Query(ctx, cfg, "shop", "", "COMMIT")
+	r, err = Query(ctx, cfg, "shop", "", "SELECT count(*) FROM customers")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if *r.Rows[0][0] != "2" {
 		t.Errorf("a write went through: %s customers left", *r.Rows[0][0])
 	}
-	if _, err := Query(ctx, cfg, "shop", "DELETE FROM customers"); err == nil || !strings.Contains(err.Error(), "read-only") {
+	if _, err := Query(ctx, cfg, "shop", "", "DELETE FROM customers"); err == nil || !strings.Contains(err.Error(), "read-only") {
 		t.Errorf("DELETE: %v", err)
 	}
 }
 
 func TestQueryLimits(t *testing.T) {
 	cfg := testDB(t, "DEN_TEST_POSTGRES")
-	r, err := Query(context.Background(), cfg, "shop", "SELECT g FROM generate_series(1, 2000) g")
+	r, err := Query(context.Background(), cfg, "shop", "", "SELECT g FROM generate_series(1, 2000) g")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestSchema(t *testing.T) {
 	cfg := testDB(t, "DEN_TEST_POSTGRES")
 	ctx := context.Background()
 
-	r, err := Schema(ctx, cfg, "shop", "")
+	r, err := Schema(ctx, cfg, "shop", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,7 +120,7 @@ func TestSchema(t *testing.T) {
 		t.Errorf("tables = %v", tables)
 	}
 
-	r, err = Schema(ctx, cfg, "shop", "customers_public")
+	r, err = Schema(ctx, cfg, "shop", "", "customers_public")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -131,7 +131,7 @@ func TestSchema(t *testing.T) {
 
 func TestQueryUnknown(t *testing.T) {
 	dir := t.TempDir()
-	_, err := Query(context.Background(), config.Config{State: dir, Secrets: dir}, "shop", "SELECT 1")
+	_, err := Query(context.Background(), config.Config{State: dir, Secrets: dir}, "shop", "", "SELECT 1")
 	if err == nil || !strings.Contains(err.Error(), "no such database") {
 		t.Errorf("err = %v", err)
 	}
@@ -162,7 +162,7 @@ func TestSSH(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	if _, err := Query(ctx, cfg, "shop", "SELECT 1"); err == nil || !strings.Contains(err.Error(), "den db check") {
+	if _, err := Query(ctx, cfg, "shop", "", "SELECT 1"); err == nil || !strings.Contains(err.Error(), "den db check") {
 		t.Fatalf("before the check: %v", err)
 	}
 	if err := Check(ctx, cfg, &d); err != nil {
@@ -174,7 +174,7 @@ func TestSSH(t *testing.T) {
 	if err := Save(cfg, []Database{d}); err != nil {
 		t.Fatal(err)
 	}
-	r, err := Query(ctx, cfg, "shop", "SELECT name FROM customers_public ORDER BY id")
+	r, err := Query(ctx, cfg, "shop", "", "SELECT name FROM customers_public ORDER BY id")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -186,7 +186,7 @@ func TestSSH(t *testing.T) {
 	if err := Save(cfg, []Database{d}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Query(ctx, cfg, "shop", "SELECT 1"); err == nil || !strings.Contains(err.Error(), "key changed") {
+	if _, err := Query(ctx, cfg, "shop", "", "SELECT 1"); err == nil || !strings.Contains(err.Error(), "key changed") {
 		t.Errorf("another server key: %v", err)
 	}
 }
@@ -211,5 +211,44 @@ func TestAuthorizedLine(t *testing.T) {
 	again, _ := AuthorizedLine(cfg, d)
 	if again != line {
 		t.Error("den made a second key")
+	}
+}
+
+func TestSetHost(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Config{State: dir, Secrets: filepath.Join(dir, "secrets")}
+	d, _ := New("dev", "", "")
+	if err := os.MkdirAll(cfg.Secrets, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	secret := filepath.Join(cfg.Secrets, d.SecretFile())
+	if err := os.WriteFile(secret, []byte("postgres://den:p%40ss@10.0.0.5:5432/app?sslmode=disable\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := Save(cfg, []Database{d}); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := SetHost(cfg, "dev", "10.0.0.7:5432"); err != nil {
+		t.Fatal(err)
+	}
+	data, _ := os.ReadFile(secret)
+	if got := string(data); got != "postgres://den:p%40ss@10.0.0.7:5432/app?sslmode=disable\n" {
+		t.Errorf("got %q", got)
+	}
+	if err := SetHost(cfg, "dev", "evil.example.com/x?host=y"); err == nil {
+		t.Error("a host with a path went through")
+	}
+}
+
+// Another database of the same server opens with the same role.
+func TestQueryDatabase(t *testing.T) {
+	cfg := testDB(t, "DEN_TEST_POSTGRES")
+	r, err := Query(context.Background(), cfg, "shop", "template1", "SELECT current_database()")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if *r.Rows[0][0] != "template1" {
+		t.Errorf("database = %s", *r.Rows[0][0])
 	}
 }

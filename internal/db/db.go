@@ -16,6 +16,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -194,13 +195,43 @@ func (d Database) config(cfg config.Config) (*pgx.ConnConfig, error) {
 	return pc, nil
 }
 
-// connect opens the database, through its SSH server when it has one. The
+// SetHost points the database's connection string at another host or
+// host:port, keeping the rest, such as for a local database whose address
+// changes when it restarts. It takes a URL connection string.
+func SetHost(cfg config.Config, dbName, host string) error {
+	d, err := Find(cfg, dbName)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(cfg.Secrets, d.SecretFile())
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("%s: %w", d.Name, ErrSecret)
+	}
+	u, err := url.Parse(strings.TrimSpace(string(data)))
+	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
+		return fmt.Errorf("%s: den changes the host only in a postgres:// connection string; add the database again", d.Name)
+	}
+	if !hostPort.MatchString(host) {
+		return fmt.Errorf("%q is not a host or host:port", host)
+	}
+	u.Host = host
+	return atomicfile.Write(path, []byte(u.String()+"\n"), 0o600)
+}
+
+var hostPort = regexp.MustCompile(`^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$`)
+
+// connect opens the database, or another database of the same server
+// when database is not "", through its SSH server when it has one. The
 // first time, den keeps the server's key in d.HostKey; after that it
 // expects the same key.
-func (d *Database) connect(ctx context.Context, cfg config.Config) (*pgx.Conn, error) {
+func (d *Database) connect(ctx context.Context, cfg config.Config, database string) (*pgx.Conn, error) {
 	pc, err := d.config(cfg)
 	if err != nil {
 		return nil, err
+	}
+	if database != "" {
+		pc.Database = database
 	}
 	pc.ConnectTimeout = 15 * time.Second
 
@@ -276,7 +307,7 @@ func Check(ctx context.Context, cfg config.Config, d *Database) error {
 	ctx, cancel := context.WithTimeout(ctx, Timeout)
 	defer cancel()
 
-	conn, err := d.connect(ctx, cfg)
+	conn, err := d.connect(ctx, cfg, "")
 	if err != nil {
 		return err
 	}
@@ -284,8 +315,10 @@ func Check(ctx context.Context, cfg config.Config, d *Database) error {
 	return conn.Ping(ctx)
 }
 
-// Query runs one statement in a read-only transaction.
-func Query(ctx context.Context, cfg config.Config, dbName, sql string, args ...string) (Result, error) {
+// Query runs one statement in a read-only transaction, in another
+// database of the same server when database is not "". Which databases
+// the role may open is the server's to say.
+func Query(ctx context.Context, cfg config.Config, dbName, database, sql string, args ...string) (Result, error) {
 	d, err := Find(cfg, dbName)
 	if err != nil {
 		return Result{}, err
@@ -297,7 +330,7 @@ func Query(ctx context.Context, cfg config.Config, dbName, sql string, args ...s
 	ctx, cancel := context.WithTimeout(ctx, Timeout+15*time.Second)
 	defer cancel()
 
-	conn, err := d.connect(ctx, cfg)
+	conn, err := d.connect(ctx, cfg, database)
 	if err != nil {
 		return Result{}, err
 	}
@@ -366,6 +399,6 @@ ORDER BY 1`
 
 // Schema lists the tables the database's role can see, with their
 // columns, or one table when table is not "".
-func Schema(ctx context.Context, cfg config.Config, dbName, table string) (Result, error) {
-	return Query(ctx, cfg, dbName, schemaSQL, table)
+func Schema(ctx context.Context, cfg config.Config, dbName, database, table string) (Result, error) {
+	return Query(ctx, cfg, dbName, database, schemaSQL, table)
 }

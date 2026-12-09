@@ -23,12 +23,13 @@ import (
 // and removes them as root.
 func dbCommand(cfg config.Config, args []string) error {
 	if len(args) == 0 {
-		return errors.New("db needs a subcommand: query, schema, ls, add, check, or rm")
+		return errors.New("db needs a subcommand: query, schema, ls, add, host, check, or rm")
 	}
 	switch args[0] {
 	case "query":
 		fs := flag.NewFlagSet("db query", flag.ContinueOnError)
 		asJSON := fs.Bool("json", false, "print JSON")
+		database := fs.String("database", "", "another database of the same server")
 		rest, err := parse(fs, args[1:])
 		if err != nil {
 			return err
@@ -40,11 +41,12 @@ func dbCommand(cfg config.Config, args []string) error {
 		if err != nil {
 			return err
 		}
-		return dbAsk(cfg, map[string]any{"name": rest[0], "sql": sql}, *asJSON)
+		return dbAsk(cfg, map[string]any{"name": rest[0], "sql": sql, "database": *database}, *asJSON)
 
 	case "schema":
 		fs := flag.NewFlagSet("db schema", flag.ContinueOnError)
 		asJSON := fs.Bool("json", false, "print JSON")
+		database := fs.String("database", "", "another database of the same server")
 		rest, err := parse(fs, args[1:])
 		if err != nil {
 			return err
@@ -56,7 +58,7 @@ func dbCommand(cfg config.Config, args []string) error {
 		if len(rest) == 2 {
 			table = rest[1]
 		}
-		return dbAsk(cfg, map[string]any{"name": rest[0], "table": table}, *asJSON)
+		return dbAsk(cfg, map[string]any{"name": rest[0], "table": table, "database": *database}, *asJSON)
 
 	case "ls", "list":
 		var list []db.Database
@@ -87,6 +89,22 @@ func dbCommand(cfg config.Config, args []string) error {
 		}
 		if len(args) != 2 {
 			return errors.New("db check takes a database name")
+		}
+		d, err := db.Find(cfg, args[1])
+		if err != nil {
+			return err
+		}
+		return dbCheck(cfg, d)
+
+	case "host":
+		if err := admin(); err != nil {
+			return err
+		}
+		if len(args) != 3 {
+			return errors.New("db host takes a database name and its new host or host:port")
+		}
+		if err := db.SetHost(cfg, args[1], args[2]); err != nil {
+			return err
 		}
 		d, err := db.Find(cfg, args[1])
 		if err != nil {
@@ -258,7 +276,7 @@ func hostDB(c hostConfig, args []string) error {
 			return err
 		}
 		return inside(c, dsn, args...)
-	case "check", "rm", "remove":
+	case "check", "host", "rm", "remove":
 		return inside(c, "", args...)
 	}
 	return agentExec(c, append([]string{"den"}, args...)...)

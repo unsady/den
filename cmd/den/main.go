@@ -66,14 +66,17 @@ Usage:
                                 Add an API with its token on stdin (root only)
   den service rm <name>
   den db ls                     The databases den lets you read
-  den db query [--json] <name> <SQL>|@<file>|@-
+  den db query [--json] [--database <db>] <name> <SQL>|@<file>|@-
                                 Run one statement, read-only, for up to 30s; prints
-                                tab-separated rows, at most 500
-  den db schema [--json] <name> [<table>]
+                                tab-separated rows, at most 500. --database opens
+                                another database of the same server
+  den db schema [--json] [--database <db>] <name> [<table>]
                                 The tables and views, with their columns
   den db add [--ssh <user@host[:port]>] [--about <text>] <name>
                                 Add a Postgres database with its connection string
                                 on stdin (root only)
+  den db host <name> <host[:port]>
+                                Point the database at a new address (root only)
   den db check | rm <name>      (root only)
   den login [--model <id>] [--base-url <url>] <provider>
                                 Sign the agent in to a model provider with the key

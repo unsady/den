@@ -55,7 +55,7 @@ den asks for the connection string, such as `postgres://den:...@db.example.com:5
 
 A database that only its server reaches, the usual setup, goes through SSH: add `--ssh deploy@server`, and use the address the server sees, such as `postgres://den:...@localhost:5432/shop`. den makes its own key and prints a line for `~/.ssh/authorized_keys` on the server. The line lets the key open the database's port and nothing else: no shell, no command, no other port. Add it, then run `den db check shop`. den remembers the server's key the first time and refuses another after that.
 
-The agent runs `den db schema shop` to see the tables and `den db query shop "SELECT ..."` for the rest. `den db rm shop` removes the database and its connection string.
+The agent runs `den db schema shop` to see the tables and `den db query shop "SELECT ..."` for the rest. `--database` opens another database of the same server with the same role, such as `den db query --database billing shop "..."`; every role may connect to every database unless you revoke it from `PUBLIC`, so to keep one closed run `REVOKE CONNECT ON DATABASE billing FROM PUBLIC` and grant it back to the roles that need it. When the server's address changes, such as a local container's after a restart, `den db host shop 192.168.66.7` changes only the address. `den db rm shop` removes the database and its connection string.
 
 What the agent reads goes to your model provider like the rest of the chat. Where a table holds your customers' email addresses or phone numbers, grant the role a view without them instead of the table. Text your users wrote may also try to steer the agent, and the agent reaches the internet, so grant the role only what you could bear to see leave.
 

@@ -72,6 +72,9 @@ Usage:
                                 asks for the connection string. Give it a role that
                                 can only read. --ssh reaches the database through
                                 that server, with a key den makes
+  den db host <name> <host[:port]>
+                                Point the database at a new address, such as a local
+                                container's after it restarts
   den db check | rm <name>      Try the database again, or remove it
   den db ls | query <name> <SQL> | schema <name> [<table>]
   den app pair [--address <ip>] Let the den app connect, on 127.0.0.1 by default;

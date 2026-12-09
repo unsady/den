@@ -1248,6 +1248,8 @@ func (d *daemon) routes() http.Handler {
 			SQL  string `json:"sql,omitempty"`
 			// Table asks for the schema, of one table when it is not "*".
 			Table string `json:"table,omitempty"`
+			// Database is another database of the same server, or "".
+			Database string `json:"database,omitempty"`
 		}
 		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
 			fail(w, http.StatusBadRequest, err)
@@ -1257,9 +1259,9 @@ func (d *daemon) routes() http.Handler {
 		var result db.Result
 		var err error
 		if req.Table != "" {
-			result, err = db.Schema(r.Context(), d.cfg, req.Name, strings.TrimPrefix(req.Table, "*"))
+			result, err = db.Schema(r.Context(), d.cfg, req.Name, req.Database, strings.TrimPrefix(req.Table, "*"))
 		} else {
-			result, err = db.Query(r.Context(), d.cfg, req.Name, req.SQL)
+			result, err = db.Query(r.Context(), d.cfg, req.Name, req.Database, req.SQL)
 		}
 		switch {
 		case errors.Is(err, db.ErrUnknown):

@@ -77,7 +77,7 @@ func WriteContext(cfg config.Config) error {
 		for i, d := range databases {
 			names[i] = d.Name
 		}
-		text = fmt.Appendf(text, "The user connected these Postgres databases, which you read through den: %s. `den db ls` says what each holds, `den db schema <name>` lists its tables.\n", strings.Join(names, ", "))
+		text = fmt.Appendf(text, "The user connected these Postgres databases, which you read through den: %s. `den db ls` says what each holds, `den db schema <name>` lists its tables; `--database` opens another database of the same server.\n", strings.Join(names, ", "))
 	}
 
 	// The services are written without the index when the notes cannot be
