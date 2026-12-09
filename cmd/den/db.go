@@ -171,9 +171,13 @@ func printResult(w io.Writer, r db.Result) {
 		}
 		fmt.Fprintln(w, strings.Join(cells, "\t"))
 	}
+	if len(r.Databases) > 0 {
+		fmt.Fprintf(w, "(no tables here; the server's databases, for --database: %s)\n", strings.Join(r.Databases, ", "))
+		return
+	}
 	switch {
 	case r.More:
-		fmt.Fprintf(w, "(the first %d rows: there are more; narrow the query or add LIMIT)\n", len(r.Rows))
+		fmt.Fprintf(w, "(den cut the result at %d rows or %d KB of text; narrow the query or add LIMIT)\n", len(r.Rows), db.MaxText>>10)
 	case len(r.Rows) == 1:
 		fmt.Fprintln(w, "(1 row)")
 	default:
@@ -181,21 +185,26 @@ func printResult(w io.Writer, r db.Result) {
 	}
 }
 
-func dbAdd(cfg config.Config, args []string) error {
-	if err := admin(); err != nil {
-		return err
-	}
+// dbAddArgs reads den db add's arguments into a database.
+func dbAddArgs(args []string) (db.Database, error) {
 	fs := flag.NewFlagSet("db add", flag.ContinueOnError)
 	via := fs.String("ssh", "", "reach the database through this server: user@host or user@host:port")
 	about := fs.String("about", "", "what the database holds, for the agent")
 	rest, err := parse(fs, args)
 	if err != nil {
-		return err
+		return db.Database{}, err
 	}
 	if len(rest) != 1 {
-		return errors.New("db add takes a name, and reads the Postgres connection string from stdin")
+		return db.Database{}, errors.New("db add takes a name, and reads the Postgres connection string from stdin")
 	}
-	d, err := db.New(rest[0], *via, *about)
+	return db.New(rest[0], *via, *about)
+}
+
+func dbAdd(cfg config.Config, args []string) error {
+	if err := admin(); err != nil {
+		return err
+	}
+	d, err := dbAddArgs(args)
 	if err != nil {
 		return err
 	}
@@ -231,7 +240,7 @@ func dbCheck(cfg config.Config, d db.Database) error {
 	err := db.Check(context.Background(), cfg, &d)
 	if d.SSH != "" {
 		if save := dbKeep(cfg, d); save != nil {
-			return save
+			err = errors.Join(err, fmt.Errorf("den could not keep the SSH server's key: %w", save))
 		}
 	}
 	if err == nil {
@@ -271,6 +280,11 @@ func hostDB(c hostConfig, args []string) error {
 	}
 	switch args[1] {
 	case "add":
+		// The arguments are checked first, so a wrong call does not cost
+		// the user a pasted secret.
+		if _, err := dbAddArgs(args[2:]); err != nil {
+			return err
+		}
 		dsn, err := ask("Postgres connection string", true)
 		if err != nil {
 			return err

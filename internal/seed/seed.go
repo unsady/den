@@ -68,10 +68,9 @@ func WriteContext(cfg config.Config) error {
 		sort.Strings(names)
 		text = fmt.Appendf(text, "The user connected these APIs, which you call through den with tokens it holds: %s. `den service ls` says what each one does.\n", strings.Join(names, ", "))
 	}
-	databases, err := db.Load(cfg)
-	if err != nil {
-		return err
-	}
+	// The rest is written without the databases when their file cannot be
+	// read.
+	databases, dbErr := db.Load(cfg)
 	if len(databases) > 0 {
 		names := make([]string, len(databases))
 		for i, d := range databases {
@@ -91,9 +90,9 @@ func WriteContext(cfg config.Config) error {
 	// The profile is the agent's, so den writes there as the agent: a link
 	// the agent put in place of the file leads nowhere else.
 	if have, err := proc.ReadFile(cfg, path); err == nil && bytes.Equal(have, text) {
-		return indexErr
+		return errors.Join(indexErr, dbErr)
 	}
-	return errors.Join(proc.WriteFile(cfg, path, text, 0o644), indexErr)
+	return errors.Join(proc.WriteFile(cfg, path, text, 0o644), indexErr, dbErr)
 }
 
 func create(space string) error {

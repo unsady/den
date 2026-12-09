@@ -83,8 +83,8 @@ func (e engine) runArgs(c hostConfig) []string {
 // isolate makes a network of den's own and returns its name, so the agent
 // cannot reach the other containers of the machine by their addresses,
 // such as a development database that lets anyone in. Where the tool
-// cannot make one, such as Apple's container before macOS 26, den warns and
-// returns "" for the default network.
+// cannot make one, such as Apple's container before macOS 26, it returns
+// "" for the default network, and launch warns.
 func isolate(c hostConfig) string {
 	e := c.engine()
 	if c.exists("network", "inspect", c.Name) {
@@ -95,8 +95,7 @@ func isolate(c hostConfig) string {
 		// Podman's networks reach each other unless told not to.
 		args = append(args, "--opt", "isolate=true")
 	}
-	if out, err := e.command(append(args, c.Name)...).CombinedOutput(); err != nil {
-		failed("den could not make a network of its own, so the agent can reach the machine's other containers: %s", lastLines(string(out), 3))
+	if err := e.command(append(args, c.Name)...).Run(); err != nil {
 		return ""
 	}
 	return c.Name

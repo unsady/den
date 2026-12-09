@@ -15,12 +15,14 @@ import (
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"log"
 	"net"
 	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -212,14 +214,36 @@ func SetHost(cfg config.Config, dbName, host string) error {
 	if err != nil || (u.Scheme != "postgres" && u.Scheme != "postgresql") {
 		return fmt.Errorf("%s: den changes the host only in a postgres:// connection string; add the database again", d.Name)
 	}
-	if !hostPort.MatchString(host) {
+	if !validHost(host) {
 		return fmt.Errorf("%q is not a host or host:port", host)
 	}
 	u.Host = host
 	return atomicfile.Write(path, []byte(u.String()+"\n"), 0o600)
 }
 
-var hostPort = regexp.MustCompile(`^[a-zA-Z0-9.-]+(:[0-9]{1,5})?$`)
+var hostName = regexp.MustCompile(`^[a-zA-Z0-9.-]+$`)
+
+// validHost takes a name or an address, with a port or without, and an
+// IPv6 address in brackets.
+func validHost(host string) bool {
+	name, port, err := net.SplitHostPort(host)
+	if err != nil {
+		name, port = host, ""
+		if strings.HasPrefix(host, "[") && strings.HasSuffix(host, "]") {
+			name = host[1 : len(host)-1]
+		}
+	}
+	if port != "" {
+		n, err := strconv.Atoi(port)
+		if err != nil || n < 1 || n > 65535 {
+			return false
+		}
+	}
+	if net.ParseIP(name) != nil {
+		return !strings.Contains(name, ":") || strings.HasPrefix(host, "[")
+	}
+	return hostName.MatchString(name)
+}
 
 // connect opens the database, or another database of the same server
 // when database is not "", through its SSH server when it has one. The
@@ -297,8 +321,10 @@ func (d *Database) dial(cfg config.Config) (*ssh.Client, error) {
 type Result struct {
 	Columns []string    `json:"columns"`
 	Rows    [][]*string `json:"rows"`
-	// More says the query returned more rows than den passes on.
+	// More says the query returned more than den passes on.
 	More bool `json:"more,omitempty"`
+	// Databases are the server's databases, when a schema has no tables.
+	Databases []string `json:"databases,omitempty"`
 }
 
 // Check connects to the database once and reports what went wrong. It
@@ -327,14 +353,19 @@ func Query(ctx context.Context, cfg config.Config, dbName, database, sql string,
 		return Result{}, fmt.Errorf("%s: den has not reached its SSH server yet; the user runs den db check %s", d.Name, d.Name)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, Timeout+15*time.Second)
-	defer cancel()
-
+	// Connecting has timeouts of its own; the statement gets its own
+	// deadline after, a little past Postgres's, so Postgres's says why.
 	conn, err := d.connect(ctx, cfg, database)
 	if err != nil {
-		return Result{}, err
+		// The error may name the role, the host, and the database: den
+		// keeps them from the agent, and den db check shows them.
+		log.Printf("db %s: %v", d.Name, err)
+		return Result{}, fmt.Errorf("den could not connect to %s; the user runs den db check %s to see why", d.Name, d.Name)
 	}
 	defer conn.Close(context.WithoutCancel(ctx))
+
+	ctx, cancel := context.WithTimeout(ctx, Timeout+5*time.Second)
+	defer cancel()
 
 	// den's SELECT takes the transaction's snapshot first, so the agent's
 	// statement cannot make it writable: Postgres allows that only before
@@ -354,7 +385,8 @@ func Query(ctx context.Context, cfg config.Config, dbName, database, sql string,
 	return read(pg.ExecParams(ctx, sql, params, nil, nil, nil))
 }
 
-// read collects up to MaxRows rows and MaxText bytes of text.
+// read collects up to MaxRows rows and MaxText bytes of text, cutting a
+// value that alone passes MaxText.
 func read(rr *pgconn.ResultReader) (Result, error) {
 	var r Result
 	for _, f := range rr.FieldDescriptions() {
@@ -369,11 +401,16 @@ func read(rr *pgconn.ResultReader) (Result, error) {
 		}
 		row := make([]*string, len(r.Columns))
 		for i, v := range rr.Values() {
-			if v != nil {
-				s := string(v)
-				row[i] = &s
-				size += len(v)
+			if v == nil {
+				continue
 			}
+			if size+len(v) > MaxText {
+				v = v[:max(MaxText-size, 0)]
+				r.More = true
+			}
+			s := string(v)
+			row[i] = &s
+			size += len(v)
 		}
 		r.Rows = append(r.Rows, row)
 	}
@@ -397,8 +434,28 @@ WHERE c.table_schema NOT IN ('pg_catalog', 'information_schema')
 GROUP BY c.table_schema, c.table_name
 ORDER BY 1`
 
+// databasesSQL lists the server's databases the role may open.
+const databasesSQL = `
+SELECT datname FROM pg_database
+WHERE NOT datistemplate AND has_database_privilege(datname, 'CONNECT')
+ORDER BY 1`
+
 // Schema lists the tables the database's role can see, with their
-// columns, or one table when table is not "".
+// columns, or one table when table is not "". With no tables at all, it
+// names the server's other databases, where the data may be.
 func Schema(ctx context.Context, cfg config.Config, dbName, database, table string) (Result, error) {
-	return Query(ctx, cfg, dbName, database, schemaSQL, table)
+	r, err := Query(ctx, cfg, dbName, database, schemaSQL, table)
+	if err != nil || len(r.Rows) > 0 || table != "" {
+		return r, err
+	}
+	list, err := Query(ctx, cfg, dbName, database, databasesSQL)
+	if err != nil {
+		return r, nil
+	}
+	for _, row := range list.Rows {
+		if row[0] != nil {
+			r.Databases = append(r.Databases, *row[0])
+		}
+	}
+	return r, nil
 }

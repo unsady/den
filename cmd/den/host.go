@@ -344,6 +344,10 @@ func launch(c hostConfig, title string, how func(hostConfig) error) error {
 		return err
 	}
 	done("den is running in the container %s", c.Name)
+	// Said after the spinner, which would draw over it.
+	if !c.exists("network", "inspect", c.Name) {
+		failed("den's container is not on a network of its own, so the agent can reach this machine's other containers by their addresses")
+	}
 	return nil
 }
 

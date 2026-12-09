@@ -21,7 +21,13 @@ func TestPrintResult(t *testing.T) {
 
 	b.Reset()
 	printResult(&b, db.Result{Columns: []string{"g"}, Rows: [][]*string{{text("1")}}, More: true})
-	if !strings.Contains(b.String(), "there are more") {
+	if !strings.Contains(b.String(), "den cut the result") {
+		t.Errorf("got %q", b.String())
+	}
+
+	b.Reset()
+	printResult(&b, db.Result{Columns: []string{"table", "columns"}, Rows: [][]*string{}, Databases: []string{"orders", "postgres"}})
+	if !strings.Contains(b.String(), "for --database: orders, postgres") {
 		t.Errorf("got %q", b.String())
 	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,6 +102,15 @@ func TestQueryLimits(t *testing.T) {
 	if len(r.Rows) != MaxRows || !r.More {
 		t.Errorf("%d rows, more %v", len(r.Rows), r.More)
 	}
+
+	// One value past the limit is cut.
+	r, err = Query(context.Background(), cfg, "shop", "", "SELECT repeat('x', 3000000)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*r.Rows[0][0]) != MaxText || !r.More {
+		t.Errorf("%d bytes, more %v", len(*r.Rows[0][0]), r.More)
+	}
 }
 
 func TestSchema(t *testing.T) {
@@ -118,6 +128,15 @@ func TestSchema(t *testing.T) {
 	// The reader may read only the view.
 	if strings.Join(tables, ",") != "public.customers_public" {
 		t.Errorf("tables = %v", tables)
+	}
+
+	// A database with no tables names the others.
+	r, err = Schema(ctx, cfg, "shop", "template1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Contains(r.Databases, "postgres") {
+		t.Errorf("databases = %v", r.Databases)
 	}
 
 	r, err = Schema(ctx, cfg, "shop", "", "customers_public")
@@ -186,8 +205,11 @@ func TestSSH(t *testing.T) {
 	if err := Save(cfg, []Database{d}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Query(ctx, cfg, "shop", "", "SELECT 1"); err == nil || !strings.Contains(err.Error(), "key changed") {
-		t.Errorf("another server key: %v", err)
+	if _, err := Query(ctx, cfg, "shop", "", "SELECT 1"); err == nil || !strings.Contains(err.Error(), "den db check") {
+		t.Errorf("another server key, to the agent: %v", err)
+	}
+	if err := Check(ctx, cfg, &d); err == nil || !strings.Contains(err.Error(), "key changed") {
+		t.Errorf("another server key, to the user: %v", err)
 	}
 }
 
@@ -236,8 +258,13 @@ func TestSetHost(t *testing.T) {
 	if got := string(data); got != "postgres://den:p%40ss@10.0.0.7:5432/app?sslmode=disable\n" {
 		t.Errorf("got %q", got)
 	}
-	if err := SetHost(cfg, "dev", "evil.example.com/x?host=y"); err == nil {
-		t.Error("a host with a path went through")
+	for host, ok := range map[string]bool{
+		"db.example.com": true, "10.0.0.7": true, "[fd00::5]:5432": true, "[fd00::5]": true,
+		"evil.example.com/x?host=y": false, "db:70000": false, "db:0": false, "fd00::5": false, "": false,
+	} {
+		if validHost(host) != ok {
+			t.Errorf("validHost(%q) = %v", host, !ok)
+		}
 	}
 }
 
