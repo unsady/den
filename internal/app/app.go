@@ -37,6 +37,7 @@ import (
 	"github.com/unsady/den/internal/events"
 	"github.com/unsady/den/internal/push"
 	"github.com/unsady/den/internal/store"
+	"github.com/unsady/den/internal/transcribe"
 )
 
 // Port is where the server listens in the container.
@@ -346,7 +347,7 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 		// dictation.
 		Voice bool `json:"voice"`
 		API   int  `json:"api"`
-	}{setup, runs, s.cfg.TranscribeURL != "" || s.cfg.VoiceModel != "", API})
+	}{setup, runs, transcribe.Ready(s.cfg), API})
 }
 
 // A page of sessions or messages, and where the next one starts, empty

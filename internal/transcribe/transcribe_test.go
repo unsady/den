@@ -169,6 +169,9 @@ func TestPrepareErrors(t *testing.T) {
 	dir := t.TempDir()
 
 	cfg := config.Config{State: dir, VoiceModel: "small-q8_0"}
+	if Ready(cfg) || !Ready(config.Config{VoiceModel: "tiny"}) {
+		t.Fatal("Ready does not follow the catalog")
+	}
 	if err := Prepare(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "parakeet-v3") {
 		t.Fatalf("unknown model: %v", err)
 	}

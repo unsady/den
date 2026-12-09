@@ -35,8 +35,22 @@ var ErrNotConfigured = errors.New("no speech-to-text is set up")
 // Hub is where models are downloaded from. Tests point it at a local server.
 var Hub = "https://huggingface.co"
 
-// timeout bounds one transcription, a minute of speech on a slow CPU included.
-const timeout = 3 * time.Minute
+// timeout bounds one transcription, ten minutes of dictation on the
+// slowest model and a small CPU included.
+const timeout = 15 * time.Minute
+
+// turns lets one local model run at a time: two at once could take twice
+// the container's memory.
+var turns = make(chan struct{}, 1)
+
+// Ready says whether Text has a service or a model of the catalog to use.
+func Ready(cfg config.Config) bool {
+	if cfg.TranscribeURL != "" {
+		return true
+	}
+	_, ok := Find(cfg.VoiceModel)
+	return ok
+}
 
 // Text returns what audio says: Telegram's Ogg Opus or the apps' WAV, from
 // a file called name. A service named by DEN_TRANSCRIBE_URL takes precedence
@@ -164,6 +178,7 @@ if [ "$(head -c 4 "$tmp/voice")" = RIFF ]; then
 else
 	opusdec --quiet --rate 16000 "$tmp/voice" "$tmp/voice.wav"
 fi
+: > "$tmp/text"
 transcribe-cli -q --threads "$2" --model "$3" ${1:+--language "$1"} --output "$tmp/text" "$tmp/voice.wav" >/dev/null
 cat "$tmp/text"`
 
@@ -189,6 +204,13 @@ func local(ctx context.Context, cfg config.Config, audio []byte) (string, error)
 		return "", err
 	}
 	cmd.Stdin = bytes.NewReader(audio)
+
+	select {
+	case turns <- struct{}{}:
+		defer func() { <-turns }()
+	case <-ctx.Done():
+		return "", fmt.Errorf("the voice model did not finish in %s", timeout)
+	}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
