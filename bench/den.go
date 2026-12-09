@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/tar"
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/json"
@@ -13,8 +14,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -67,6 +70,86 @@ type box struct {
 	engine engine
 	name   string
 	token  string
+	feed   *feed
+}
+
+// event is what the bench reads of den's events.
+type event struct {
+	Type    string `json:"type"`
+	Session string `json:"session"`
+	Text    string `json:"text"`
+	Failed  bool   `json:"failed"`
+}
+
+// feed keeps the events the app API streamed, as an app sees them.
+type feed struct {
+	mu     sync.Mutex
+	events []event
+	failed error
+}
+
+// follow streams den's events into a feed until ctx ends. It returns once
+// the stream is connected, so no event after that is missed.
+func (b *box) follow(ctx context.Context) error {
+	cmd := b.engine.command(ctx, "exec", b.name, "curl", "-sNk", "-H", "Authorization: Bearer "+b.token, "https://127.0.0.1:4400/events")
+	out, err := cmd.StdoutPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	b.feed = &feed{}
+	connected := make(chan struct{})
+	go func() {
+		scan := bufio.NewScanner(out)
+		scan.Buffer(nil, 16<<20)
+		once := sync.OnceFunc(func() { close(connected) })
+		for scan.Scan() {
+			line := scan.Text()
+			if line == ": connected" {
+				once()
+			}
+			data, ok := strings.CutPrefix(line, "data: ")
+			if !ok {
+				continue
+			}
+			var e event
+			if json.Unmarshal([]byte(data), &e) == nil {
+				b.feed.mu.Lock()
+				b.feed.events = append(b.feed.events, e)
+				b.feed.mu.Unlock()
+			}
+		}
+		once()
+		b.feed.mu.Lock()
+		b.feed.failed = fmt.Errorf("the event stream ended: %v", cmd.Wait())
+		b.feed.mu.Unlock()
+	}()
+	select {
+	case <-connected:
+		return b.feed.err()
+	case <-time.After(30 * time.Second):
+		return errors.New("the event stream did not connect")
+	}
+}
+
+func (f *feed) len() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return len(f.events)
+}
+
+func (f *feed) since(i int) []event {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return slices.Clone(f.events[i:])
+}
+
+func (f *feed) err() error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.failed
 }
 
 // run runs a command in the container as root, with stdin when it is not
@@ -176,7 +259,8 @@ func (s runSpec) run(ctx context.Context, r *Result) error {
 		return err
 	}
 
-	// Jobs den made for itself must not run in the middle of a turn.
+	// Jobs den made for itself must not run in the middle of a turn; the
+	// case's own job stays.
 	var jobs []struct {
 		Name string `json:"name"`
 	}
@@ -184,6 +268,9 @@ func (s runSpec) run(ctx context.Context, r *Result) error {
 		return err
 	}
 	for _, j := range jobs {
+		if j.Name == s.c.Job {
+			continue
+		}
 		if _, err := b.run(ctx, nil, "den", "job", "rm", j.Name); err != nil {
 			return err
 		}
@@ -192,37 +279,109 @@ func (s runSpec) run(ctx context.Context, r *Result) error {
 	if err := b.api(ctx, "PUT", "/model", map[string]string{"provider": provider, "model": model}, nil); err != nil {
 		return err
 	}
+	follow, stop := context.WithCancel(ctx)
+	defer stop()
+	if err := b.follow(follow); err != nil {
+		return err
+	}
 
 	started := time.Now()
-	var sent struct {
-		Session string `json:"session"`
+	defer func() { r.Seconds = time.Since(started).Seconds() }()
+	for _, chat := range s.c.Chats {
+		session := ""
+		for i, text := range chat.Say {
+			var files []string
+			if i == 0 {
+				files = chat.Files
+			}
+			var err error
+			if session, _, err = s.send(ctx, b, session, text, files, r); err != nil {
+				return err
+			}
+		}
 	}
+	if s.c.Job != "" {
+		if r.Job, err = s.runJob(ctx, b, s.c.Job, r); err != nil {
+			return err
+		}
+	}
+	if _, r.Reply, err = s.send(ctx, b, "", s.c.Ask, s.c.Files, r); err != nil {
+		return err
+	}
+	return s.collect(ctx, b, base, r)
+}
+
+// send sends a message, to a new session when session is empty, and waits
+// for the reply. It returns the session and the reply.
+func (s runSpec) send(ctx context.Context, b *box, session, text string, attach []string, r *Result) (string, string, error) {
 	type file struct {
 		Name string `json:"name"`
 		Data []byte `json:"data"`
 	}
 	files := []file{}
-	for _, name := range s.c.Files {
+	for _, name := range attach {
 		data, err := os.ReadFile(filepath.Join(s.attachments, name))
 		if err != nil {
-			return err
+			return "", "", err
 		}
 		files = append(files, file{name, data})
 	}
-	if err := b.api(ctx, "POST", "/messages", map[string]any{"text": s.c.Ask, "new": true, "files": files}, &sent); err != nil {
-		return err
-	}
-	reply, asks, err := s.await(ctx, b, sent.Session)
-	r.Seconds = time.Since(started).Seconds()
-	r.Reply, r.Asks = reply, asks
-	if err != nil {
-		return err
-	}
 
-	if err := s.collect(ctx, b, base, r); err != nil {
-		return err
+	body := map[string]any{"text": text, "files": files}
+	if session == "" {
+		body["new"] = true
+	} else {
+		body["session"] = session
 	}
-	return nil
+	var sent struct {
+		Session string `json:"session"`
+	}
+	from := b.feed.len()
+	if err := b.api(ctx, "POST", "/messages", body, &sent); err != nil {
+		return "", "", err
+	}
+	if session == "" {
+		session = sent.Session
+	}
+	reply, err := s.await(ctx, b, session, from, r)
+	return session, reply, err
+}
+
+// runJob runs the job and waits for its run. A run of the nightly review
+// on a short bench reads all of it in one part, so the first run is all.
+func (s runSpec) runJob(ctx context.Context, b *box, job string, r *Result) (string, error) {
+	if _, err := b.run(ctx, nil, "den", "job", "run", job); err != nil {
+		return "", err
+	}
+	deadline := time.Now().Add(s.timeout)
+	for {
+		select {
+		case <-ctx.Done():
+			return "", ctx.Err()
+		case <-time.After(2 * time.Second):
+		}
+		if time.Now().After(deadline) {
+			return "", fmt.Errorf("job %s did not end in %s", job, s.timeout)
+		}
+		if err := s.deny(ctx, b, r); err != nil {
+			return "", err
+		}
+		out, err := b.run(ctx, nil, "den", "job", "log", job, "--json", "-n", "1")
+		if err != nil {
+			return "", err
+		}
+		var runs []struct {
+			Output string `json:"output"`
+			Error  string `json:"error"`
+		}
+		if json.Unmarshal(out, &runs) != nil || len(runs) == 0 {
+			continue
+		}
+		if runs[0].Error != "" {
+			return "", fmt.Errorf("job %s failed: %s", job, runs[0].Error)
+		}
+		return runs[0].Output, nil
+	}
 }
 
 // connect signs den in to the provider with its key.
@@ -266,58 +425,59 @@ func (s runSpec) seed(ctx context.Context, b *box) (string, error) {
 	return strings.TrimSpace(string(out)), err
 }
 
-// await waits for the turn to end, denying each action the agent asks for,
-// and returns the reply and what it asked.
-func (s runSpec) await(ctx context.Context, b *box, session string) (string, []string, error) {
-	var asks []string
+// await waits for the turn that started after event from to end, denying
+// each action the agent asks for, and returns its reply, empty when the
+// agent had nothing to say.
+func (s runSpec) await(ctx context.Context, b *box, session string, from int, r *Result) (string, error) {
 	deadline := time.Now().Add(s.timeout)
 	for {
 		select {
 		case <-ctx.Done():
-			return "", asks, ctx.Err()
-		case <-time.After(2 * time.Second):
+			return "", ctx.Err()
+		case <-time.After(time.Second):
 		}
 		if time.Now().After(deadline) {
-			return "", asks, fmt.Errorf("no reply in %s", s.timeout)
+			return "", fmt.Errorf("no reply in %s", s.timeout)
+		}
+		if err := s.deny(ctx, b, r); err != nil {
+			return "", err
 		}
 
-		var questions []struct {
-			ID   string `json:"id"`
-			Text string `json:"text"`
-		}
-		if err := b.api(ctx, "GET", "/questions", nil, &questions); err != nil {
-			return "", asks, err
-		}
-		for _, q := range questions {
-			asks = append(asks, q.Text)
-			_ = b.api(ctx, "POST", "/questions/"+q.ID, map[string]string{"answer": "deny"}, nil)
-		}
-
-		var setup struct {
-			Running map[string]string `json:"running"`
-		}
-		if err := b.api(ctx, "GET", "/setup", nil, &setup); err != nil {
-			return "", asks, err
-		}
-		if _, running := setup.Running[session]; running {
-			continue
-		}
-		var messages []struct {
-			Mine   bool   `json:"mine"`
-			Text   string `json:"text"`
-			Failed bool   `json:"failed"`
-		}
-		if err := b.api(ctx, "GET", "/sessions/"+session, nil, &messages); err != nil {
-			return "", asks, err
-		}
-		if n := len(messages); n > 0 && !messages[n-1].Mine {
-			last := messages[n-1]
-			if last.Failed {
-				return last.Text, asks, fmt.Errorf("the turn failed: %s", last.Text)
+		reply := ""
+		for _, e := range b.feed.since(from) {
+			if e.Session != session {
+				continue
 			}
-			return last.Text, asks, nil
+			switch e.Type {
+			case "reply":
+				if e.Failed {
+					return e.Text, fmt.Errorf("the turn failed: %s", e.Text)
+				}
+				reply = e.Text
+			case "idle":
+				return reply, nil
+			}
+		}
+		if err := b.feed.err(); err != nil {
+			return "", err
 		}
 	}
+}
+
+// deny denies each action the agent waits to take, and keeps what it asked.
+func (s runSpec) deny(ctx context.Context, b *box, r *Result) error {
+	var questions []struct {
+		ID   string `json:"id"`
+		Text string `json:"text"`
+	}
+	if err := b.api(ctx, "GET", "/questions", nil, &questions); err != nil {
+		return err
+	}
+	for _, q := range questions {
+		r.Asks = append(r.Asks, q.Text)
+		_ = b.api(ctx, "POST", "/questions/"+q.ID, map[string]string{"answer": "deny"}, nil)
+	}
+	return nil
 }
 
 // collect reads what the turn changed in the space and the model calls it
@@ -341,6 +501,12 @@ func (s runSpec) collect(ctx context.Context, b *box, base string, r *Result) er
 		return err
 	}
 	r.Diff = string(diff)
+
+	out, err = b.run(ctx, nil, "sh", "-c", "cat /home/agent/space/AGENTS.md; find /home/agent/space/notes -name '*.md' -exec cat {} +")
+	if err != nil {
+		return err
+	}
+	r.Notes = string(out)
 
 	// fx logs each session's items, tool calls among them, one JSON a line.
 	out, err = b.run(ctx, nil, "sh", "-c", "find /home/agent/.fx/sessions -name '*.jsonl' -exec cat {} +")

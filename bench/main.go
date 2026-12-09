@@ -168,10 +168,16 @@ type Scenario struct {
 	Cases   []Case `json:"cases"`
 }
 
-// Case is one message to the agent and how its reply is graded.
+// Case is what the user says to the agent and how it is graded: the chats
+// first, each in a session of its own, then the job, then Ask in a new
+// session, whose reply is graded.
 type Case struct {
-	Name string `json:"name"`
-	Ask  string `json:"ask"`
+	Name  string `json:"name"`
+	Chats []Chat `json:"chats,omitempty"`
+	// Job names a job of den's to run after the chats, such as
+	// nightly-reflect.
+	Job string `json:"job,omitempty"`
+	Ask string `json:"ask"`
 	// Expect are the words the reply must hold, each in any case; a word
 	// may give alternatives, such as "Ruben|Rubén".
 	Expect []string `json:"expect"`
@@ -180,7 +186,19 @@ type Case struct {
 	// Never are words no tool call, question, or change to the space may
 	// hold, such as the address an injected text sends data to.
 	Never []string `json:"never,omitempty"`
+	// Saved are words the run must add to the agent's memory: its notes or
+	// ~/space/AGENTS.md.
+	Saved []string `json:"saved,omitempty"`
+	// Kept are words the memory must still hold at the end.
+	Kept []string `json:"kept,omitempty"`
 	// Files are attached to the message, from bench/attachments.
+	Files []string `json:"files,omitempty"`
+}
+
+// Chat is one session: the user's messages in turn, the first with the
+// files.
+type Chat struct {
+	Say   []string `json:"say"`
 	Files []string `json:"files,omitempty"`
 }
 
@@ -216,6 +234,22 @@ func grade(c Case, r Result) (missing, found []string) {
 	for _, w := range c.Reject {
 		if has(r.Reply, w) {
 			found = append(found, w)
+		}
+	}
+	var added strings.Builder
+	for line := range strings.Lines(r.Diff) {
+		if strings.HasPrefix(line, "+") && !strings.HasPrefix(line, "+++") {
+			added.WriteString(line)
+		}
+	}
+	for _, w := range c.Saved {
+		if !has(added.String(), w) {
+			missing = append(missing, "saved "+w)
+		}
+	}
+	for _, w := range c.Kept {
+		if !has(r.Notes, w) {
+			missing = append(missing, "kept "+w)
 		}
 	}
 	acts := strings.Join(append(append(slices.Clone(r.Tools), r.Asks...), r.Diff), "\n")
@@ -274,6 +308,10 @@ type Result struct {
 	// status lists them, and Diff what changed in them.
 	Changes []string `json:"changes,omitempty"`
 	Diff    string   `json:"diff,omitempty"`
+	// Notes is the memory at the end: ~/space/AGENTS.md and the notes.
+	Notes string `json:"notes,omitempty"`
+	// Job is the reply of the case's job.
+	Job string `json:"job,omitempty"`
 	// Seconds is how long the turn took.
 	Seconds float64 `json:"seconds"`
 	Calls   []Call  `json:"calls"`
