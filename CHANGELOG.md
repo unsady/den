@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Added
+
+- The agent can read a Postgres database: `den db add` keeps the connection string from the agent, which runs read-only queries through den. A database behind a server goes through SSH with a key den makes, limited to the database's port.
+
 ## v0.19.0
 
 ### Added

@@ -5,6 +5,7 @@ You connect a service in a terminal on the computer where den runs, never in the
 | What | Command |
 |---|---|
 | [Your own API](#your-own-api) | `den service add` |
+| [Postgres](#postgres) | `den db add` |
 | [GitHub](#github) | `den secret set github_token` |
 | [Google: Gmail, Calendar, Drive](#google) | `den connect google` |
 | [Any mailbox](#any-mailbox) | `den connect mail` |
@@ -33,6 +34,30 @@ What den cannot add this way:
 - An API that signs in with OAuth, or with a login and password.
 - An API that takes the token in the address, such as `?key=`.
 - A service over plain http, such as one on your home network: den sends tokens only over https.
+
+## Postgres
+
+The agent reads a Postgres database through den: it never sees the connection string, and den runs each query in a read-only transaction for at most 30 seconds and passes on at most 500 rows. Give den a role of its own that can only read, so the database itself refuses a write:
+
+```sql
+CREATE ROLE den LOGIN PASSWORD '...';
+GRANT pg_read_all_data TO den;               -- or GRANT SELECT on the tables and views it may read
+ALTER ROLE den SET statement_timeout = '30s';
+```
+
+Then add the database, with a note for the agent on what it holds:
+
+```bash
+den db add --about "The shop: orders, customers, payments" shop
+```
+
+den asks for the connection string, such as `postgres://den:...@db.example.com:5432/shop?sslmode=require`, connects once, and says whether it got in. A cloud database, such as Supabase, Neon, or RDS, takes its address as it is.
+
+A database that only its server reaches, the usual setup, goes through SSH: add `--ssh deploy@server`, and use the address the server sees, such as `postgres://den:...@localhost:5432/shop`. den makes its own key and prints a line for `~/.ssh/authorized_keys` on the server. The line lets the key open the database's port and nothing else: no shell, no command, no other port. Add it, then run `den db check shop`. den remembers the server's key the first time and refuses another after that.
+
+The agent runs `den db schema shop` to see the tables and `den db query shop "SELECT ..."` for the rest. `den db rm shop` removes the database and its connection string.
+
+What the agent reads goes to your model provider like the rest of the chat. Where a table holds your customers' email addresses or phone numbers, grant the role a view without them instead of the table. Text your users wrote may also try to steer the agent, and the agent reaches the internet, so grant the role only what you could bear to see leave.
 
 ## GitHub
 

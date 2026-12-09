@@ -67,6 +67,13 @@ Usage:
   den service add [--header <name>] [--ask writes|deletes|never|always] [--about <text>] <name> <https-url>
                                 The same without the questions, but the token
   den service ls | rm <name>
+  den db add [--ssh <user@host>] [--about <text>] <name>
+                                Let the agent query a Postgres database through den;
+                                asks for the connection string. Give it a role that
+                                can only read. --ssh reaches the database through
+                                that server, with a key den makes
+  den db check | rm <name>      Try the database again, or remove it
+  den db ls | query <name> <SQL> | schema <name> [<table>]
   den app pair [--address <ip>] Let the den app connect, on 127.0.0.1 by default;
                                 prints what to paste in the app
   den app unpair                Shut every app out
@@ -205,6 +212,8 @@ func hostRun(args []string) error {
 		return hostApp(c, args[1:])
 	case "service", "services":
 		return hostService(c, args)
+	case "db":
+		return hostDB(c, args)
 	case "backup", "backups":
 		return hostBackup(c, args[1:])
 	case "secret", "secrets":

@@ -40,6 +40,7 @@ The agent knows how: ask it "help me connect my mail" or "connect Todoist", and 
 | Gmail, Calendar, and Drive | `den connect google` |
 | GitHub | `den secret set github_token` |
 | Your own API | `den service add` |
+| A Postgres database, read-only | `den db add` |
 | Voice messages | [Voice](docs/voice.md) |
 
 [Services](docs/services.md) has the details.
@@ -55,7 +56,7 @@ Inside its container the agent works with full access and reaches the internet, 
 ## More
 
 - [Chat, jobs, and models](docs/chat.md): the bot's commands, the app, jobs, models, memory
-- [Services](docs/services.md): your own APIs, GitHub, Google, mail, search
+- [Services](docs/services.md): your own APIs, Postgres, GitHub, Google, mail, search
 - [Voice](docs/voice.md): transcribing voice messages
 - [Backups](docs/backup.md): den's state, encrypted, to a folder and S3
 - [Security](docs/security.md): how den keeps secrets and what waits for you

@@ -27,6 +27,7 @@ import (
 	"github.com/unsady/den/internal/claude"
 	"github.com/unsady/den/internal/codex"
 	"github.com/unsady/den/internal/config"
+	"github.com/unsady/den/internal/db"
 	"github.com/unsady/den/internal/events"
 	"github.com/unsady/den/internal/fetch"
 	"github.com/unsady/den/internal/gitproxy"
@@ -1230,6 +1231,46 @@ func (d *daemon) routes() http.Handler {
 			return
 		}
 		reply(w, http.StatusOK, found)
+	})
+
+	mux.HandleFunc("GET /db", func(w http.ResponseWriter, r *http.Request) {
+		list, err := db.Load(d.cfg)
+		if err != nil {
+			fail(w, http.StatusInternalServerError, err)
+			return
+		}
+		reply(w, http.StatusOK, list)
+	})
+
+	mux.HandleFunc("POST /db/query", func(w http.ResponseWriter, r *http.Request) {
+		var req struct {
+			Name string `json:"name"`
+			SQL  string `json:"sql,omitempty"`
+			// Table asks for the schema, of one table when it is not "*".
+			Table string `json:"table,omitempty"`
+		}
+		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
+			fail(w, http.StatusBadRequest, err)
+			return
+		}
+
+		var result db.Result
+		var err error
+		if req.Table != "" {
+			result, err = db.Schema(r.Context(), d.cfg, req.Name, strings.TrimPrefix(req.Table, "*"))
+		} else {
+			result, err = db.Query(r.Context(), d.cfg, req.Name, req.SQL)
+		}
+		switch {
+		case errors.Is(err, db.ErrUnknown):
+			fail(w, http.StatusNotFound, err)
+		case errors.Is(err, db.ErrSecret):
+			fail(w, http.StatusPreconditionFailed, err)
+		case err != nil:
+			fail(w, http.StatusBadGateway, err)
+		default:
+			reply(w, http.StatusOK, result)
+		}
 	})
 
 	mux.HandleFunc("POST /fetch", func(w http.ResponseWriter, r *http.Request) {

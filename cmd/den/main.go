@@ -65,6 +65,16 @@ Usage:
   den service add [--header <name>] [--ask writes|deletes|never|always] [--about <text>] <name> <https-url>
                                 Add an API with its token on stdin (root only)
   den service rm <name>
+  den db ls                     The databases den lets you read
+  den db query [--json] <name> <SQL>|@<file>|@-
+                                Run one statement, read-only, for up to 30s; prints
+                                tab-separated rows, at most 500
+  den db schema [--json] <name> [<table>]
+                                The tables and views, with their columns
+  den db add [--ssh <user@host[:port]>] [--about <text>] <name>
+                                Add a Postgres database with its connection string
+                                on stdin (root only)
+  den db check | rm <name>      (root only)
   den login [--model <id>] [--base-url <url>] <provider>
                                 Sign the agent in to a model provider with the key
                                 on stdin, which stays with den (root only)
@@ -141,6 +151,8 @@ func run(args []string) error {
 		return secretCommand(cfg, args[1:])
 	case "service", "services":
 		return serviceCommand(cfg, args[1:])
+	case "db":
+		return dbCommand(cfg, args[1:])
 	case "stats":
 		return statsCommand(cfg, args[1:])
 	case "about":

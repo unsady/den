@@ -146,11 +146,15 @@ func mapCommand(cfg config.Config, args []string) error {
 	return err
 }
 
-// readArg reads @file, or returns arg as it is.
+// readArg reads @file or @- for stdin, or returns arg as it is.
 func readArg(arg string) (string, error) {
 	path, ok := strings.CutPrefix(arg, "@")
 	if !ok {
 		return arg, nil
+	}
+	if path == "-" {
+		data, err := io.ReadAll(io.LimitReader(os.Stdin, 1<<20))
+		return string(data), err
 	}
 	data, err := os.ReadFile(path)
 	return string(data), err

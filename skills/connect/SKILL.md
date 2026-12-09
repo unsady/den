@@ -1,6 +1,6 @@
 ---
 name: connect
-description: Tell the user how to connect a service to den - mail, Google, GitHub, their own API, another model provider, or voice messages - or change den's settings. Use when the user asks what they can connect, or how.
+description: Tell the user how to connect a service to den - mail, Google, GitHub, their own API, a Postgres database, another model provider, or voice messages - or change den's settings. Use when the user asks what they can connect, or how.
 ---
 
 # connect
@@ -13,6 +13,7 @@ The user connects services and changes settings in a terminal on their computer,
 | Gmail, Calendar, and Drive with Docs and Sheets | `den connect google`; they first need an OAuth client from their own Google Cloud project, as the guide says |
 | GitHub | a fine-grained token for the repositories you may use, then `den secret set github_token` |
 | Their own API | `den service add` |
+| A Postgres database, read-only | `den db add --about "<what it holds>" <name>`, with `--ssh user@server` when only the server reaches it; they first create a role that can only read, as the guide says |
 | Another model provider or a subscription | `den login <provider>`, or `den connect codex`, `grok`, `claude` |
 | Voice messages | `DEN_WHISPER_MODEL` in `env` in `~/.config/den/config.json`, then `den restart` |
 

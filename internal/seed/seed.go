@@ -17,6 +17,7 @@ import (
 	"strings"
 
 	"github.com/unsady/den/internal/config"
+	"github.com/unsady/den/internal/db"
 	"github.com/unsady/den/internal/fetch"
 	"github.com/unsady/den/internal/proc"
 )
@@ -66,6 +67,17 @@ func WriteContext(cfg config.Config) error {
 		}
 		sort.Strings(names)
 		text = fmt.Appendf(text, "The user connected these APIs, which you call through den with tokens it holds: %s. `den service ls` says what each one does.\n", strings.Join(names, ", "))
+	}
+	databases, err := db.Load(cfg)
+	if err != nil {
+		return err
+	}
+	if len(databases) > 0 {
+		names := make([]string, len(databases))
+		for i, d := range databases {
+			names[i] = d.Name
+		}
+		text = fmt.Appendf(text, "The user connected these Postgres databases, which you read through den: %s. `den db ls` says what each holds, `den db schema <name>` lists its tables.\n", strings.Join(names, ", "))
 	}
 
 	// The services are written without the index when the notes cannot be
