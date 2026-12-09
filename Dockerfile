@@ -29,9 +29,9 @@ RUN git clone --depth 1 --branch "$WHISPER_VERSION" https://github.com/ggml-org/
 FROM debian:trixie-slim AS downloads
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && \
     rm -rf /var/lib/apt/lists/*
-ARG LIGHTPANDA_VERSION=1.0.6
-ARG LIGHTPANDA_SHA256_AARCH64=26e0042a52f493d8cc1b04faef42aea9b46bef9ccfcc86170098bd330c19a890
-ARG LIGHTPANDA_SHA256_X86_64=a9bff4c0b8498433cd16d8165a5e5b47181e5690d4c8e1f011d601f1f2e8a467
+ARG LIGHTPANDA_VERSION=1.0.7
+ARG LIGHTPANDA_SHA256_AARCH64=ab128c4ee3e4892781be117f0c1efe7ba00b71922fd12e507568ab4f48610511
+ARG LIGHTPANDA_SHA256_X86_64=955491863b0eec8c92a2093697205d331a8944174965ba3f772c67492e3a4d16
 RUN arch=$(uname -m); \
     case "$arch" in \
         aarch64) sum=$LIGHTPANDA_SHA256_AARCH64 ;; \
