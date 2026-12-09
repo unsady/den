@@ -12,15 +12,16 @@
 | `den status`, `den logs [-f]` | The container and the secrets den has; den's log |
 | `den config`, `set <name> <value>...`, `unset <name>` | Shows the settings, or changes some and restarts den: `memory`, `cpus`, `runtime`, or a variable of the environment, such as `DEN_WHISPER_MODEL` |
 | `den login <provider>` | Adds a model provider or changes its key |
-| `den connect`, `den connect google`, `mail`, `codex`, `grok`, `claude` | Gmail, Calendar, and Drive, a mailbox, a ChatGPT, Grok or Claude subscription; alone, a list to pick from |
+| `den connect`, `den connect google`, `mail`, `codex`, `grok`, `claude`, `typesafe` | Gmail, Calendar, and Drive, a mailbox, a ChatGPT, Grok or Claude subscription, TypeSafe's Jev for `den map`; alone, a list to pick from |
+| `den disconnect <name>` | Takes back what `den connect` connected |
 | `den service add`, `ls`, `rm` | Your own APIs; `add` alone asks for each detail |
-| `den db add [--ssh <user@host>] [--about <text>] <name>`, `check`, `rm`, `ls` | A Postgres database the agent reads; asks for the connection string |
+| `den db add [--ssh <user@host>] [--about <text>] <name>`, `host <name> <host[:port]>`, `check`, `rm`, `ls` | A Postgres database the agent reads; asks for the connection string. `host` gives it a new address: [Postgres](services.md#postgres) |
 | `den secret set <name>`, `ls`, `rm` | Any other secret, such as `github_token`; asks for its value |
 | `den backup setup`, `den backup`, `ls`, `restore <file>` | Encrypted backups of den's state to a folder and S3: [Backups](backup.md) |
 | `den stats [--since 2h] [--json]` | How the model providers did |
 | `den fx`, `den shell` | fx or a shell as the agent |
 
-Any other command, such as `den job ls`, runs inside the container. `den sessions ls` lists the latest sessions, and `den sessions rm <id>` deletes one and makes the chat forget it; `den sessions archive <id>` hides one from the app's feed, as the app does with a session unused for 3 days, until a new message in it. The settings are in `~/.config/den/config.json`: the container's memory and CPUs, its environment, the folder for the agent's files, the folder for backups (`backups`), and the tool that runs it (`runtime`: `container`, `docker`, or `podman`). `den config set` changes one and restarts den; after an edit by hand, `den restart` applies them. Docker and Podman start den again after the computer restarts; with Apple's `container`, run `den start`.
+Any other command, such as `den job ls`, runs inside the container. `den sessions ls` lists the latest sessions, and `den sessions rm <id>` deletes one and makes the chat forget it; `den sessions archive <id>` hides one from the app's feed, as the app does with a session unused for 3 days, until a new message in it. The settings are in `~/.config/den/config.json`: the container's memory and CPUs (1G and 2 at first), its environment, the folder for the agent's files, the folder for backups (`backups`), and the tool that runs it (`runtime`: `container`, `docker`, or `podman`). `den config set` changes one and restarts den; after an edit by hand, `den restart` applies them. Docker and Podman start den again after the computer restarts; with Apple's `container`, run `den start`.
 
 The agent's files live in that folder on your computer. den's state and secrets live in the volume `den`, which keeps file permissions and survives `den update`. A shared folder may not keep permissions inside the container, so never put secrets in it.
 

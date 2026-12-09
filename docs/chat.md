@@ -12,7 +12,7 @@ Each message to the bot becomes a turn of the agent's current session, and the r
 | `/effort` | How hard the model thinks, such as `low` or `high`; higher is slower and costs more |
 | `/bg` | Run a task in the background, in a session of its own: `/bg <task>`. Its answer comes under the task's name, and a reply to it goes on in that session |
 | `/stop` | Stop the current turn |
-| `/compact` | Shrink the session to a summary now, when it fills at least 10% of the model's window |
+| `/compact` | Shrink the session to a summary now, with fx's own `/compact`; fx also does it by itself when the session fills 80% of the model's window |
 | `/jobs` | List the jobs; ask the agent to change, run, or remove one |
 | `/status` | The model, how full the session is, memory, and the next jobs |
 | `/log` | What the agent changed outside in the last day, and what you always allow |
@@ -51,13 +51,13 @@ den job slot morning-brief second
 den job rm morning-brief
 ```
 
-Schedules are `in 30m`, `2026-11-10 09:00`, `every 2h`, a cron expression, or `@daily`, in your time zone. A job runs in a fresh session and sends you its reply under a heading with its name and model, such as `⏰ morning · deepseek-v4.1-flash`, unless the run has nothing to send or the job was added with `--silent`. A failed run is always reported. den adds two jobs of its own: `reflect`, the nightly review, at 04:00, and `tidy` at 05:00, which keeps the notes and skills easy to search. A job you remove stays removed.
+Schedules are `in 30m`, `2026-11-10 09:00`, `every 2h`, a cron expression, or `@daily`, in your time zone. A job runs in a fresh session and sends you its reply under a heading with its title and model, such as `⏰ Morning brief · deepseek-v4.1-flash`, unless the run has nothing to send or the job was added with `--silent`. A failed run is always reported. den adds two jobs of its own: `reflect`, the nightly review, at 04:00, and `tidy` at 05:00, which keeps the notes and skills easy to search. A job you remove stays removed.
 
 A job runs on the chat's main model or on the second one. Jobs name only which of the two, so changing the second model in `/model` changes every job on it; without a second model, those jobs run on the main one.
 
 ## Models
 
-The setup adds one account, and `/model` in Telegram picks any of its models. `den login <provider>` adds another or changes its key, and its models appear in `/model`. `den connect codex` signs in to a ChatGPT subscription in your browser for its Codex models; `den connect grok` does the same for a Grok subscription. den keeps the tokens and refreshes them; the agent gets only a stand-in. `den connect claude` takes the token that `claude setup-token` from Claude Code prints, for a Claude Pro or Max subscription: den runs Anthropic's own `claude` command as the model and keeps the token from the agent. Each conversation runs a `claude` process of about 250 MB, so give den's container 2G when you use it.
+The setup adds one account, and `/model` in Telegram picks any of its models. `den login <provider>` adds another or changes its key, and its models appear in `/model`. `den connect codex` signs in to a ChatGPT subscription in your browser for its Codex models; `den connect grok` does the same for a Grok subscription. den keeps the tokens and refreshes them; the agent gets only a stand-in. `den connect claude` takes the token that `claude setup-token` from Claude Code prints, for a Claude Pro or Max subscription: den runs Anthropic's own `claude` command as the model and keeps the token from the agent. Each conversation runs a `claude` process of about 250 MB, so give den's container 2G when you use it: `den config set memory 2G`.
 
 `den connect typesafe` takes a TypeSafe API key for Jev, a model that answers typed questions, such as a choice among a few verdicts, with the probability of each answer. Only `den map --model typesafe` uses it, not the chat; den keeps the key from the agent too.
 

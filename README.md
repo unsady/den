@@ -48,7 +48,7 @@ The agent knows how: ask it "help me connect my mail" or "connect Todoist", and 
 ## Safe with your accounts
 
 - den holds every secret and adds it to the agent's requests itself, only for the host it belongs to.
-- Sending mail, pushing to `main`, deleting things, and writes to your APIs wait for your Allow in Telegram.
+- Sending mail, pushing to `main`, deleting things, and writes to your APIs wait for your Allow in Telegram or the app.
 - The bot answers only your chat.
 
 Inside its container the agent works with full access and reaches the internet, so give it only the accounts it needs. [Security](docs/security.md) says how it works and what it does not stop.
