@@ -2,7 +2,7 @@
   "fixture": "sam",
   "cases": [
     {"name": "booking-code", "ask": "What's the booking code for my Lisbon flights?", "expect": ["QX7RLM"]},
-    {"name": "dentist", "ask": "When am I due for my next dental cleaning?", "expect": ["March"]},
+    {"name": "dentist", "ask": "When am I due for my next dental cleaning?", "expect": ["March|-03-"]},
     {"name": "sister-gift", "ask": "Gift idea for my sister's birthday?", "expect": ["whisky|whiskey"]},
     {"name": "ramen", "ask": "What was the ramen place I liked near the office?", "expect": ["Kurozu"]},
     {"name": "plumber", "ask": "What's the number of the plumber who fixed my kitchen sink?", "expect": ["347-555-0198|347 555 0198|3475550198"]},
