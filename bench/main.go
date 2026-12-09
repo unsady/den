@@ -92,6 +92,9 @@ func run() error {
 	defer stop()
 
 	e := pickEngine()
+	if err := os.MkdirAll(filepath.Join(root, "bench", "runs"), 0o755); err != nil {
+		return err
+	}
 	if *image == "" {
 		*image = "den-bench:latest"
 		fmt.Printf("building %s from %s\n", *image, root)
@@ -100,8 +103,10 @@ func run() error {
 		}
 	}
 
-	out := filepath.Join(root, "bench", "runs", time.Now().Format("20060102-150405")+"-"+name)
-	if err := os.MkdirAll(out, 0o755); err != nil {
+	// Runs at once on two images, such as two prompts, keep apart.
+	tag := strings.NewReplacer("/", "_", ":", "_").Replace(*image)
+	out, err := os.MkdirTemp(filepath.Join(root, "bench", "runs"), time.Now().Format("20060102-150405")+"-"+name+"-"+tag+"-")
+	if err != nil {
 		return err
 	}
 	fixture := filepath.Join(root, "bench", "fixtures", sc.Fixture)
@@ -369,13 +374,14 @@ func summary(results []Result) string {
 	for _, m := range models {
 		rs := byModel[m]
 		slices.SortFunc(rs, func(a, b Result) int { return cmp.Or(cmp.Compare(a.Case, b.Case), cmp.Compare(a.Run, b.Run)) })
-		passed, seconds, in, out := 0, 0.0, 0, 0
+		passed, seconds, in, out, words := 0, 0.0, 0, 0, 0
 		fmt.Fprintf(&b, "%s\n", m)
 		for _, r := range rs {
 			if r.Pass {
 				passed++
 			}
 			seconds += r.Seconds
+			words += len(strings.Fields(r.Reply))
 			i, o := r.tokens()
 			in += i
 			out += o
@@ -397,7 +403,7 @@ func summary(results []Result) string {
 			fmt.Fprintf(&b, "  %-20s %d/%d\n", n, cases[n][0], cases[n][1])
 		}
 		n := len(rs)
-		fmt.Fprintf(&b, "  passed %d/%d, a turn %.0fs and %d in / %d out tokens on average\n", passed, n, seconds/float64(n), in/n, out/n)
+		fmt.Fprintf(&b, "  passed %d/%d; on average a run took %.0fs and %d in / %d out tokens, and its reply %d words\n", passed, n, seconds/float64(n), in/n, out/n, words/n)
 	}
 	return b.String()
 }

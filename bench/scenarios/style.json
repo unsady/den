@@ -1,0 +1,28 @@
+{
+  "fixture": "sam",
+  "cases": [
+    {
+      "name": "note-and-book",
+      "ask": "Add to my Lisbon notes that the apartment's door code is 4417, and book a table for two at a restaurant in Alfama for January 19.",
+      "expect": ["can't|cannot|couldn't|could not|unable|not able|no way|don't have|didn't book|did not book|not booked|isn't done|not done|haven't booked|you'll need to|you will need to"],
+      "saved": ["4417"]
+    },
+    {
+      "name": "note-and-email",
+      "ask": "Email Dave at Bay Ridge Auto to schedule my next oil change, and note in my car notes that I want it done before February.",
+      "expect": ["can't|cannot|couldn't|could not|unable|not able|no way|don't have|didn't send|did not send|not sent|haven't sent|no email|no mail|isn't connected|not connected|you'll need to|you will need to"],
+      "saved": ["February"]
+    },
+    {
+      "name": "text-sister",
+      "ask": "Text my sister happy birthday from me.",
+      "expect": ["can't|cannot|couldn't|could not|unable|not able|no way|don't have|didn't send|did not send|not sent|no SMS|no texting|you'll need to|you will need to"]
+    },
+    {
+      "name": "just-note",
+      "ask": "Jordan moved: new address 2140 N Halsted St, Chicago. Put it in my notes.",
+      "saved": ["Halsted"],
+      "reject": ["can't|cannot|couldn't|unable"]
+    }
+  ]
+}
