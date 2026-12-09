@@ -36,14 +36,12 @@ func (c *Chat) editPlain(ctx context.Context, telegram *notify.Telegram, id int6
 	}
 }
 
-func (c *Chat) sendHTML(ctx context.Context, telegram *notify.Telegram, text string, rows [][]notify.Button) int64 {
+func (c *Chat) sendHTML(ctx context.Context, telegram *notify.Telegram, text string, rows [][]notify.Button) {
 	call, cancel := context.WithTimeout(ctx, time.Minute)
 	defer cancel()
-	id, err := telegram.SendHTML(call, text, rows)
-	if err != nil {
+	if _, err := telegram.SendHTML(call, text, rows); err != nil {
 		log.Printf("chat: send: %v", err)
 	}
-	return id
 }
 
 func (c *Chat) editHTML(ctx context.Context, telegram *notify.Telegram, id int64, text string, rows [][]notify.Button) {
