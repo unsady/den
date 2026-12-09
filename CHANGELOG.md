@@ -12,7 +12,7 @@ release notes.
 
 - The apps show a voice message's transcript in place of "Voice message".
 
-- The iPhone app keeps the model in the … menu rather than by the input, and a picked session's chip takes the room left in its row.
+- The iPhone app keeps the model in the … menu, over the feed and on a session's screen, rather than by the input, and a picked session's chip takes the room left in its row.
 
 - den's container joins a network of its own, so the agent can no longer reach your other containers, such as a development database without a password. It takes effect at the next `den update` or `den restart`.
 
