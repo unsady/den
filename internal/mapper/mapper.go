@@ -399,8 +399,7 @@ func (a asker) ask(ctx context.Context, item string) (text string, use usage, re
 		})
 	default:
 		chat := map[string]any{
-			"model":       a.opts.Model,
-			"temperature": 0,
+			"model": a.opts.Model,
 			"messages": []map[string]any{
 				{"role": "system", "content": a.instructions()},
 				{"role": "user", "content": item},

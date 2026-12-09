@@ -23,6 +23,7 @@ release notes.
 
 ### Fixed
 
+- `den map` works with Claude Sonnet 5.5 through an Anthropic API key: it no longer sends a temperature the model refuses.
 - The agent runs on fx 0.0.19. A new chat's saved settings now name the model den runs it with, not the default provider's model.
 - The apps take a finished `den map` run's progress line away as soon as it ends, not up to ten seconds later, after the agent already answered.
 - `den help` lists `--name` and `--title` as required for `den job add`, as the command asks for them.
