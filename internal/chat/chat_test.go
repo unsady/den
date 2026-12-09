@@ -833,6 +833,24 @@ func TestCompactForApp(t *testing.T) {
 	// Asked for, it is not announced in Telegram.
 	telegram.message(42, "back")
 	telegram.expect(t, "resume=s1 msg=back lines=1")
+
+	// fx's refusal ends compacting with its reason, and no failure.
+	os.WriteFile(filepath.Join(cfg.Space, "nothing-to-compact"), nil, 0o644)
+	deadline = time.Now().Add(5 * time.Second)
+	for err := c.Compact(context.Background(), "s1"); err != nil; err = c.Compact(context.Background(), "s1") {
+		if !errors.Is(err, ErrBusy) || time.Now().After(deadline) {
+			t.Fatal(err)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	for {
+		if e := next(events.Context); e.Text != "" {
+			if e.Failed || e.Text != "No context to compact." {
+				t.Fatalf("refused: %+v", e)
+			}
+			break
+		}
+	}
 }
 
 func TestSessionsList(t *testing.T) {

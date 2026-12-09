@@ -30,7 +30,8 @@ func (c *Chat) compactNow(ctx context.Context) string {
 	close(done)
 	switch {
 	case err != nil:
-		return compactFailure(err)
+		why, _ := compactFailure(err)
+		return why
 	case before == 0:
 		return "🗜 Compacted the session."
 	}
@@ -84,14 +85,14 @@ func (c *Chat) sizeOf(session string) int {
 	return s.Context
 }
 
-// compactFailure says why compacting failed: fx's own words when it
-// refused, such as when there is nothing to compact.
-func compactFailure(err error) string {
-	var refused *acp.Error
-	if errors.As(err, &refused) && refused.Code == acp.InvalidRequest {
-		return refused.Message
+// compactFailure says why compacting failed, and whether fx refused it,
+// such as when there is nothing to compact, in its own words.
+func compactFailure(err error) (why string, refused bool) {
+	var e *acp.Error
+	if errors.As(err, &e) && e.Code == acp.InvalidRequest {
+		return e.Message, true
 	}
-	return "Compacting failed: " + err.Error()
+	return "Compacting failed: " + err.Error(), false
 }
 
 // squeezeSession has fx compact session in place, on the session's model.
@@ -139,9 +140,11 @@ func (c *Chat) squeezeSession(ctx context.Context, session string) (err error) {
 		}
 
 		// Whatever came of it, the app stops showing it run; one that
-		// compacted heard Compacted.
+		// compacted heard Compacted. A refusal is no failure: fx refuses
+		// again until a turn changes the session.
 		if err != nil {
-			c.Events.Publish(events.Event{Type: events.Context, Session: session, Context: c.sizeOf(session), Failed: true, Text: compactFailure(err)})
+			why, refused := compactFailure(err)
+			c.Events.Publish(events.Event{Type: events.Context, Session: session, Context: c.sizeOf(session), Failed: !refused, Text: why})
 		}
 	}()
 
