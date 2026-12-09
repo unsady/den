@@ -206,7 +206,7 @@ func TestServer(t *testing.T) {
 	if status, _ := call("GET", "/setup", token+"x", ""); status != http.StatusUnauthorized {
 		t.Fatalf("wrong token: %d", status)
 	}
-	if status, body := call("GET", "/setup", token, ""); status != http.StatusOK || !strings.Contains(body, `"name":"M"`) || !strings.Contains(body, `"api":1`) {
+	if status, body := call("GET", "/setup", token, ""); status != http.StatusOK || !strings.Contains(body, `"name":"M"`) || !strings.Contains(body, `"api":1`) || !strings.Contains(body, `"voice":false`) {
 		t.Fatalf("setup: %d %s", status, body)
 	}
 
@@ -248,6 +248,13 @@ func TestServer(t *testing.T) {
 	}
 	if status, body := call("POST", "/messages", token, `{"text":"https://example.com","capture":true}`); status != http.StatusOK || !strings.Contains(body, `"session":"s2"`) || c.posted[len(c.posted)-1] != "capture:https://example.com" {
 		t.Fatalf("capture: %d %s %v", status, body, c.posted)
+	}
+
+	if status, body := call("POST", "/transcribe", token, "RIFF"); status != http.StatusConflict || !strings.Contains(body, "no speech-to-text") {
+		t.Fatalf("transcribe unset: %d %s", status, body)
+	}
+	if status, _ := call("POST", "/transcribe", token, ""); status != http.StatusBadRequest {
+		t.Fatalf("transcribe nothing: %d", status)
 	}
 
 	if status, body := call("PUT", "/effort", token, `{"effort":"high"}`); status != http.StatusOK || !strings.Contains(body, `"effort":"high"`) {

@@ -72,7 +72,7 @@ The agent's workspace, `space/`, is a git repository with its `AGENTS.md`, its n
 - `reflect`: the nightly review.
 - `tidy`: keeping skills short, archiving unused ones, and keeping notes' descriptions.
 - `web`: reading pages, with [Lightpanda](https://lightpanda.io) for pages that need JavaScript.
-- `media`: details, subtitles, and transcripts of videos and audio with yt-dlp and whisper.
+- `media`: details, subtitles, and transcripts of videos and audio with yt-dlp and den's voice model.
 - `python`: scripts and data work with uv, which fetches Python on first use.
 - `charts`: dark, minimal charts sized for a phone.
 - `data`: records that change, such as job openings with a status, in SQLite.

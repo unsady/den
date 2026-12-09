@@ -2,6 +2,8 @@ package transcribe
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io"
 	"net/http"
@@ -66,23 +68,25 @@ func TestTextErrors(t *testing.T) {
 	}
 }
 
-// fakeTools puts opusdec and whisper-cli stand-ins first on PATH.
-// whisper-cli prints what opusdec "decoded" with its language and model.
+// fakeTools puts opusdec and transcribe-cli stand-ins first on PATH.
+// transcribe-cli writes what opusdec "decoded" with its language and model.
 func fakeTools(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
 	tools := map[string]string{
-		"opusdec": "#!/bin/sh\ncp \"$4\" \"$5\"\n",
-		"whisper-cli": `#!/bin/sh
-while [ $# -gt 0 ]; do
+		"opusdec": "#!/bin/sh\n{ printf 'decoded '; cat \"$4\"; } > \"$5\"\n",
+		"transcribe-cli": `#!/bin/sh
+lang=none
+while [ $# -gt 1 ]; do
 	case "$1" in
 	--language) lang=$2; shift ;;
 	--model) model=$(cat "$2"); shift ;;
-	--file) file=$2; shift ;;
+	--output) out=$2; shift ;;
 	esac
 	shift
 done
-printf ' heard %s\n lang=%s model=%s\n' "$(cat "$file")" "$lang" "$model"
+echo "audio: $1"
+printf ' heard %s\n lang=%s model=%s\n' "$(cat "$1")" "$lang" "$model" > "$out"
 `,
 	}
 	for name, body := range tools {
@@ -93,47 +97,95 @@ printf ' heard %s\n lang=%s model=%s\n' "$(cat "$file")" "$lang" "$model"
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
+// fakeModel adds a model whose file is weights to the catalog and serves it.
+func fakeModel(t *testing.T, id string) {
+	t.Helper()
+	weights := "weights of " + id
+	sum := sha256.Sum256([]byte(weights))
+	m := Model{
+		ID: id, Repo: "test/" + id, Revision: "abc", File: id + ".gguf",
+		Size: int64(len(weights)), SHA256: hex.EncodeToString(sum[:]),
+	}
+	catalog := Catalog
+	Catalog = append(append([]Model(nil), Catalog...), m)
+	t.Cleanup(func() { Catalog = catalog })
+
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/test/" + id + "/resolve/abc/" + id + ".gguf":
+			_, _ = io.WriteString(w, weights)
+		case "/test/" + id + "/resolve/abc/corrupt":
+			_, _ = io.WriteString(w, "something else")
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	t.Cleanup(server.Close)
+	Hub = server.URL
+}
+
 func TestLocal(t *testing.T) {
 	fakeTools(t)
-	models := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path != "/ggml-tiny-q8_0.bin" {
-			http.NotFound(w, r)
-			return
-		}
-		_, _ = io.WriteString(w, "weights")
-	}))
-	defer models.Close()
-	Models = models.URL
+	fakeModel(t, "tiny")
 
 	dir := t.TempDir()
-	cfg := config.Config{State: dir, WhisperModel: "tiny-q8_0", WhisperLanguage: "en"}
-	voice := filepath.Join(dir, "voice.ogg")
-	if err := os.WriteFile(voice, []byte("hello"), 0o600); err != nil {
+	cfg := config.Config{State: dir, VoiceModel: "tiny", VoiceLanguage: "en"}
+	old := filepath.Join(dir, "models", "ggml-small-q8_0.bin")
+	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(old, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := Text(context.Background(), cfg, voice, nil); err == nil || !strings.Contains(err.Error(), "not downloaded yet") {
+	if _, err := Text(context.Background(), cfg, "voice.ogg", []byte("hello")); err == nil || !strings.Contains(err.Error(), "not downloaded yet") {
 		t.Fatalf("before the download: %v", err)
 	}
 	if err := Prepare(context.Background(), cfg); err != nil {
 		t.Fatal(err)
 	}
-	text, err := Text(context.Background(), cfg, voice, nil)
-	if err != nil || text != "heard hello lang=en model=weights" {
+	if _, err := os.Stat(old); !os.IsNotExist(err) {
+		t.Fatalf("the replaced model is still there: %v", err)
+	}
+	text, err := Text(context.Background(), cfg, "voice.ogg", []byte("hello"))
+	if err != nil || text != "heard decoded hello lang=en model=weights of tiny" {
 		t.Fatalf("Text = %q, %v", text, err)
 	}
 
-	for _, bad := range []string{"../secrets", "Large"} {
-		cfg.WhisperModel = bad
-		if err := Prepare(context.Background(), cfg); err == nil {
-			t.Errorf("Prepare accepted the model name %q", bad)
-		}
+	cfg.VoiceLanguage = "auto"
+	if text, _ := Text(context.Background(), cfg, "voice.ogg", []byte("hello")); text != "heard decoded hello lang=none model=weights of tiny" {
+		t.Fatalf("auto passed a language: %q", text)
 	}
-	cfg.WhisperModel = "missing"
+
+	// The apps' WAV goes to the model as it is, not through opusdec.
+	wav := []byte("RIFF....WAVE")
+	if text, err := Text(context.Background(), cfg, "dictation.wav", wav); err != nil || text != "heard RIFF....WAVE lang=none model=weights of tiny" {
+		t.Fatalf("WAV: %q, %v", text, err)
+	}
+}
+
+func TestPrepareErrors(t *testing.T) {
+	fakeModel(t, "tiny")
+	dir := t.TempDir()
+
+	cfg := config.Config{State: dir, VoiceModel: "small-q8_0"}
+	if Ready(cfg) || !Ready(config.Config{VoiceModel: "tiny"}) {
+		t.Fatal("Ready does not follow the catalog")
+	}
+	if err := Prepare(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "parakeet-v3") {
+		t.Fatalf("unknown model: %v", err)
+	}
+
+	Catalog[len(Catalog)-1].File = "corrupt"
+	cfg.VoiceModel = "tiny"
+	if err := Prepare(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "do not match") {
+		t.Fatalf("corrupt download: %v", err)
+	}
+	Catalog[len(Catalog)-1].File = "missing"
 	if err := Prepare(context.Background(), cfg); err == nil || !strings.Contains(err.Error(), "HTTP 404") {
 		t.Fatalf("missing model: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "models", "ggml-missing.bin.part")); !os.IsNotExist(err) {
-		t.Fatalf("a failed download left its part file: %v", err)
+	if entries, _ := os.ReadDir(filepath.Join(dir, "models")); len(entries) != 0 {
+		t.Fatalf("a failed download left files: %v", entries)
 	}
 }

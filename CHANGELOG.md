@@ -8,11 +8,19 @@ release notes.
 
 ### Changed
 
+- Voice messages go through transcribe.cpp, and `DEN_VOICE_MODEL` picks one of six models, such as `parakeet-v3` for 25 European languages, `gigaam-v3` for Russian, or `cohere-transcribe-2-nano`; the guide lists their languages and memory. They replace `DEN_WHISPER_MODEL` and `DEN_WHISPER_LANGUAGE`, which den no longer reads: set `DEN_VOICE_MODEL` and `DEN_VOICE_LANGUAGE` instead. den deletes the model a new one replaces.
+
+- The apps show a voice message's transcript in place of "Voice message".
+
+- The iPhone app keeps the model in the … menu, over the feed and on a session's screen, rather than by the input, and a picked session's chip takes the room left in its row.
+
 - den's container joins a network of its own, so the agent can no longer reach your other containers, such as a development database without a password. It takes effect at the next `den update` or `den restart`.
 - Lightpanda 1.0.7: the web skill lays out pages built with Tailwind 4 and other sites that lean on CSS variables and range media queries as a browser does, with less CPU.
 - With a Claude Pro or Max subscription, den runs Claude Code 2.1.340, which it downloads at its next start.
 
 ### Added
+
+- The apps take dictation: the microphone by Send, or Command-D on the Mac, records what you say, and den's voice model or service turns it into text in the input, for you to check before sending. Escape drops the recording on the Mac. The microphone shows once den has one set up.
 
 - The agent can read a Postgres database: `den db add` keeps the connection string from the agent, which runs read-only queries through den. A database behind a server goes through SSH with a key den makes, limited to the database's port. `--database` opens another database of the same server, and `den db host` follows a new address.
 

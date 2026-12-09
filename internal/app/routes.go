@@ -19,6 +19,7 @@ import (
 	"github.com/unsady/den/internal/push"
 	"github.com/unsady/den/internal/store"
 	"github.com/unsady/den/internal/today"
+	"github.com/unsady/den/internal/transcribe"
 )
 
 // answers are the app's names for the answers to a question.
@@ -66,6 +67,7 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /new", s.newSession)
 	handle("POST /messages", s.sendMessage)
 	handle("POST /stop", s.stop)
+	handle("POST /transcribe", s.transcribe)
 
 	handle("GET /jobs", s.listJobs)
 	handle("GET /memory", s.readMemory)
@@ -346,6 +348,29 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return api.JSON(w, http.StatusOK, map[string]bool{"sent": true})
+}
+
+// transcribe turns the audio in the body into text for the user to send.
+func (s *Server) transcribe(w http.ResponseWriter, r *http.Request) error {
+	audio, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxDictation))
+	if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+		return api.Status(http.StatusRequestEntityTooLarge, err)
+	}
+	if err != nil {
+		return api.Status(http.StatusBadRequest, err)
+	}
+	if len(audio) == 0 {
+		return api.Errorf(http.StatusBadRequest, "no audio")
+	}
+
+	text, err := transcribe.Text(r.Context(), s.cfg, "dictation.wav", audio)
+	if errors.Is(err, transcribe.ErrNotConfigured) {
+		return api.Status(http.StatusConflict, err)
+	}
+	if err != nil {
+		return err
+	}
+	return api.JSON(w, http.StatusOK, map[string]string{"text": text})
 }
 
 func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) error {

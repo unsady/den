@@ -10,7 +10,7 @@
 | `den update` | Updates the `den` command and its image from the latest release, and recreates the container; notes, sessions, and secrets stay |
 | `den start`, `den stop`, `den restart` | The container |
 | `den status`, `den logs [-f]` | The container and the secrets den has; den's log |
-| `den config`, `set <name> <value>...`, `unset <name>` | Shows the settings, or changes some and restarts den: `memory`, `cpus`, `runtime`, or a variable of the environment, such as `DEN_WHISPER_MODEL` |
+| `den config`, `set <name> <value>...`, `unset <name>` | Shows the settings, or changes some and restarts den: `memory`, `cpus`, `runtime`, or a variable of the environment, such as `DEN_VOICE_MODEL` |
 | `den login <provider>` | Adds a model provider or changes its key |
 | `den connect`, `den connect google`, `mail`, `codex`, `grok`, `claude`, `typesafe` | Gmail, Calendar, and Drive, a mailbox, a ChatGPT, Grok or Claude subscription, TypeSafe's Jev for `den map`; alone, a list to pick from |
 | `den disconnect <name>` | Takes back what `den connect` connected |
@@ -28,7 +28,7 @@ The agent's files live in that folder on your computer. den's state and secrets 
 ## Inside the container
 
 ```
-/usr/local/bin/{den,fx,lightpanda,whisper-cli}
+/usr/local/bin/{den,fx,lightpanda,transcribe-cli}
 /usr/share/den/skills/   built-in skills, read-only
 /var/lib/den/            den's state: jobs, runs, chat, model calls   (volume)
   secrets/               root only
@@ -56,8 +56,8 @@ Set these with `den config set <name> <value>`, which keeps them in `env` in `~/
 | Variable | Default |
 |---|---|
 | `TZ` | your computer's time zone |
-| `DEN_WHISPER_MODEL` | none: no local transcription |
-| `DEN_WHISPER_LANGUAGE` | `auto` |
+| `DEN_VOICE_MODEL` | none: no local transcription; models are in [voice.md](voice.md) |
+| `DEN_VOICE_LANGUAGE` | `auto` |
 | `DEN_TRANSCRIBE_URL` | none: no transcription service |
 | `DEN_TRANSCRIBE_MODEL` | none: the service picks |
 | `DEN_JOB_TIMEOUT` | `30m`, for a job or a chat turn |
