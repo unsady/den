@@ -1295,9 +1295,3 @@ func subscriptionModel(ctx context.Context, cfg config.Config, m *models.Models,
 		log.Printf("%s: %v", provider, err)
 	}
 }
-
-// lastLine returns the last line of text, where fx says why it stopped.
-func lastLine(text string) string {
-	lines := strings.Split(strings.TrimSpace(text), "\n")
-	return lines[len(lines)-1]
-}

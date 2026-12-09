@@ -224,8 +224,6 @@ type harness struct {
 	c   *Claude
 	srv *httptest.Server
 	log string
-
-	mu sync.Mutex
 }
 
 func setup(t *testing.T, scenario string) *harness {
