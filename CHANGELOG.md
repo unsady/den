@@ -18,7 +18,7 @@ release notes.
 
 ### Added
 
-- The iPhone app takes dictation: the microphone by Send records what you say, and den's voice model or service turns it into text in the input, for you to check before sending. The microphone shows once den has one set up.
+- The apps take dictation: the microphone by Send, or Command-D on the Mac, records what you say, and den's voice model or service turns it into text in the input, for you to check before sending. Escape drops the recording on the Mac. The microphone shows once den has one set up.
 
 - The agent can read a Postgres database: `den db add` keeps the connection string from the agent, which runs read-only queries through den. A database behind a server goes through SSH with a key den makes, limited to the database's port. `--database` opens another database of the same server, and `den db host` follows a new address.
 
