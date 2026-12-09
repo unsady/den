@@ -67,6 +67,16 @@ Usage:
   den service add [--header <name>] [--ask writes|deletes|never|always] [--about <text>] <name> <https-url>
                                 The same without the questions, but the token
   den service ls | rm <name>
+  den db add [--ssh <user@host>] [--about <text>] <name>
+                                Let the agent query a Postgres database through den;
+                                asks for the connection string. Give it a role that
+                                can only read. --ssh reaches the database through
+                                that server, with a key den makes
+  den db host <name> <host[:port]>
+                                Point the database at a new address, such as a local
+                                container's after it restarts
+  den db check | rm <name>      Try the database again, or remove it
+  den db ls | query <name> <SQL> | schema <name> [<table>]
   den app pair [--address <ip>] Let the den app connect, on 127.0.0.1 by default;
                                 prints what to paste in the app
   den app unpair                Shut every app out
@@ -97,6 +107,9 @@ type hostConfig struct {
 	// App is the address of this machine where the app reaches den, set by
 	// den app pair; empty keeps den's port closed.
 	App string `json:"app,omitempty"`
+	// Network is the network den's container joins, set when it starts;
+	// empty joins the tool's default one.
+	Network string `json:"-"`
 }
 
 func (c hostConfig) engine() engine { return pickEngine(c.Runtime) }
@@ -205,6 +218,8 @@ func hostRun(args []string) error {
 		return hostApp(c, args[1:])
 	case "service", "services":
 		return hostService(c, args)
+	case "db":
+		return hostDB(c, args)
 	case "backup", "backups":
 		return hostBackup(c, args[1:])
 	case "secret", "secrets":
@@ -310,6 +325,7 @@ func start(c hostConfig) error {
 		}
 	}
 
+	c.Network = isolate(c)
 	if out, err := e.command(e.runArgs(c)...).CombinedOutput(); err != nil {
 		return fmt.Errorf("%s run: %v\n%s", e, err, out)
 	}
@@ -328,6 +344,10 @@ func launch(c hostConfig, title string, how func(hostConfig) error) error {
 		return err
 	}
 	done("den is running in the container %s", c.Name)
+	// Said after the spinner, which would draw over it.
+	if !c.exists("network", "inspect", c.Name) {
+		failed("den's container is not on a network of its own, so the agent can reach this machine's other containers by their addresses")
+	}
 	return nil
 }
 

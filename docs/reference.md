@@ -14,6 +14,7 @@
 | `den login <provider>` | Adds a model provider or changes its key |
 | `den connect`, `den connect google`, `mail`, `codex`, `grok`, `claude` | Gmail, Calendar, and Drive, a mailbox, a ChatGPT, Grok or Claude subscription; alone, a list to pick from |
 | `den service add`, `ls`, `rm` | Your own APIs; `add` alone asks for each detail |
+| `den db add [--ssh <user@host>] [--about <text>] <name>`, `check`, `rm`, `ls` | A Postgres database the agent reads; asks for the connection string |
 | `den secret set <name>`, `ls`, `rm` | Any other secret, such as `github_token`; asks for its value |
 | `den backup setup`, `den backup`, `ls`, `restore <file>` | Encrypted backups of den's state to a folder and S3: [Backups](backup.md) |
 | `den stats [--since 2h] [--json]` | How the model providers did |

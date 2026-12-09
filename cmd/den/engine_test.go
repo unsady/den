@@ -25,6 +25,15 @@ func TestRunArgs(t *testing.T) {
 		}
 	}
 
+	// den joins a network of its own once it has one.
+	c.Network = "den"
+	for _, e := range []engine{appleContainer, docker, podman} {
+		if got := strings.Join(e.runArgs(c), " "); !strings.HasPrefix(got, "run -d --name den --network den ") {
+			t.Errorf("%s network: %s", e, got)
+		}
+	}
+	c.Network = ""
+
 	// The app's port is published only on the address den app pair chose.
 	c.App = "100.69.1.2"
 	if got := strings.Join(appleContainer.runArgs(c), " "); !strings.Contains(got, " -p 100.69.1.2:4400:4400 ") {

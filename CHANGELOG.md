@@ -6,6 +6,14 @@ release notes.
 
 ## Unreleased
 
+### Changed
+
+- den's container joins a network of its own, so the agent can no longer reach your other containers, such as a development database without a password. It takes effect at the next `den update` or `den restart`.
+
+### Added
+
+- The agent can read a Postgres database: `den db add` keeps the connection string from the agent, which runs read-only queries through den. A database behind a server goes through SSH with a key den makes, limited to the database's port. `--database` opens another database of the same server, and `den db host` follows a new address.
+
 ## v0.19.0
 
 ### Added
