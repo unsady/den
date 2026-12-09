@@ -30,8 +30,11 @@ type Error struct {
 func (e *Error) Error() string { return e.Err.Error() }
 func (e *Error) Unwrap() error { return e.Err }
 
-// Status gives err the HTTP status that answers it.
+// Status gives err the HTTP status that answers it; nil stays nil.
 func Status(status int, err error) error {
+	if err == nil {
+		return nil
+	}
 	return &Error{Status: status, Err: err}
 }
 
@@ -59,14 +62,17 @@ func JSON(w http.ResponseWriter, status int, v any) error {
 }
 
 // Decode reads the request's JSON body into v, at most limit bytes, or any
-// size when limit is 0. A body it cannot read is the client's error, 400;
-// an empty one is io.EOF within it.
+// size when limit is 0. A body it cannot read is the client's error: 413
+// over the limit, 400 otherwise; an empty one is io.EOF within it.
 func Decode(w http.ResponseWriter, r *http.Request, v any, limit int64) error {
 	var body io.Reader = r.Body
 	if limit > 0 {
 		body = http.MaxBytesReader(w, r.Body, limit)
 	}
 	if err := json.NewDecoder(body).Decode(v); err != nil {
+		if _, ok := errors.AsType[*http.MaxBytesError](err); ok {
+			return Status(http.StatusRequestEntityTooLarge, err)
+		}
 		return Status(http.StatusBadRequest, err)
 	}
 	return nil

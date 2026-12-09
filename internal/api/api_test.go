@@ -50,8 +50,11 @@ func TestDecode(t *testing.T) {
 	if e, ok := errors.AsType[*Error](read(`{`, 0)); !ok || e.Status != http.StatusBadRequest {
 		t.Errorf("bad JSON: %v", e)
 	}
-	if err := read(`{"text":"too long"}`, 4); err == nil {
-		t.Error("a body over the limit was read")
+	if e, ok := errors.AsType[*Error](read(`{"text":"too long"}`, 4)); !ok || e.Status != http.StatusRequestEntityTooLarge {
+		t.Errorf("a body over the limit: %v", e)
+	}
+	if Status(http.StatusBadRequest, nil) != nil {
+		t.Error("no error got a status")
 	}
 	if err := read(``, 0); !errors.Is(err, io.EOF) {
 		t.Errorf("empty body: %v", err)
