@@ -104,6 +104,9 @@ type hostConfig struct {
 	// App is the address of this machine where the app reaches den, set by
 	// den app pair; empty keeps den's port closed.
 	App string `json:"app,omitempty"`
+	// Network is the network den's container joins, set when it starts;
+	// empty joins the tool's default one.
+	Network string `json:"-"`
 }
 
 func (c hostConfig) engine() engine { return pickEngine(c.Runtime) }
@@ -319,6 +322,7 @@ func start(c hostConfig) error {
 		}
 	}
 
+	c.Network = isolate(c)
 	if out, err := e.command(e.runArgs(c)...).CombinedOutput(); err != nil {
 		return fmt.Errorf("%s run: %v\n%s", e, err, out)
 	}

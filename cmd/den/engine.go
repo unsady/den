@@ -52,6 +52,9 @@ func (e engine) command(args ...string) *exec.Cmd {
 // so on a Mac den start brings it back.
 func (e engine) runArgs(c hostConfig) []string {
 	args := []string{"run", "-d", "--name", c.Name}
+	if c.Network != "" {
+		args = append(args, "--network", c.Network)
+	}
 	if e == appleContainer {
 		args = append(args, "-c", fmt.Sprint(c.CPUs), "-m", c.Memory)
 	} else {
@@ -75,6 +78,28 @@ func (e engine) runArgs(c hostConfig) []string {
 		args = append(args, "-e", k+"="+v)
 	}
 	return append(args, c.Image)
+}
+
+// isolate makes a network of den's own and returns its name, so the agent
+// cannot reach the other containers of the machine by their addresses,
+// such as a development database that lets anyone in. Where the tool
+// cannot make one, such as Apple's container before macOS 26, den warns and
+// returns "" for the default network.
+func isolate(c hostConfig) string {
+	e := c.engine()
+	if c.exists("network", "inspect", c.Name) {
+		return c.Name
+	}
+	args := []string{"network", "create"}
+	if e == podman {
+		// Podman's networks reach each other unless told not to.
+		args = append(args, "--opt", "isolate=true")
+	}
+	if out, err := e.command(append(args, c.Name)...).CombinedOutput(); err != nil {
+		failed("den could not make a network of its own, so the agent can reach the machine's other containers: %s", lastLines(string(out), 3))
+		return ""
+	}
+	return c.Name
 }
 
 // backupsMount is where the container sees the host's backups folder.
