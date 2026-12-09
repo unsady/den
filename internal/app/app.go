@@ -30,6 +30,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/unsady/den/internal/api"
 	"github.com/unsady/den/internal/approve"
 	"github.com/unsady/den/internal/chat"
 	"github.com/unsady/den/internal/config"
@@ -78,8 +79,9 @@ type Asker interface {
 	Forget(id string) (approve.Rule, bool)
 }
 
-// Drop deletes a session and returns the HTTP status that suits its error.
-type Drop func(ctx context.Context, id string) (int, error)
+// Drop deletes a session. Its error carries the HTTP status that suits it,
+// as api.Status gives one.
+type Drop func(ctx context.Context, id string) error
 
 type Server struct {
 	cfg    config.Config
@@ -228,11 +230,10 @@ func (s *Server) allowed(r *http.Request) bool {
 var heartbeat = 25 * time.Second
 
 // stream sends the events as they happen, as server-sent events.
-func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
+func (s *Server) stream(w http.ResponseWriter, r *http.Request) error {
 	flusher, ok := w.(http.Flusher)
 	if !ok {
-		fail(w, http.StatusInternalServerError, errors.New("streaming is not supported"))
-		return
+		return errors.New("streaming is not supported")
 	}
 	list, stop := s.events.Listen()
 	defer stop()
@@ -249,12 +250,12 @@ func (s *Server) stream(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-r.Context().Done():
-			return
+			return nil
 		case <-t.C:
 			fmt.Fprint(w, ": ping\n\n")
 		case e, open := <-list:
 			if !open {
-				return
+				return nil
 			}
 			data, _ := json.Marshal(e)
 			fmt.Fprintf(w, "data: %s\n\n", data)
@@ -329,16 +330,15 @@ type compaction struct {
 const API = 1
 
 // setup answers with the chat's setup and the API, after a change to it.
-func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
+func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	setup, err := s.chat.Setup(r.Context())
 	if err != nil {
-		fail(w, http.StatusInternalServerError, err)
-		return
+		return err
 	}
 	s.mu.Lock()
 	runs := maps.Clone(s.runs)
 	s.mu.Unlock()
-	reply(w, struct {
+	return api.JSON(w, http.StatusOK, struct {
 		chat.Setup
 		// Runs are the lines of the den map runs going on, by session.
 		Runs map[string]string `json:"runs"`
@@ -397,15 +397,4 @@ func sessionMark(s string) (*store.Mark, error) {
 		return nil, errors.New("bad before")
 	}
 	return &store.Mark{Updated: time.UnixMilli(ms), ID: id}, nil
-}
-
-func reply(w http.ResponseWriter, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func fail(w http.ResponseWriter, status int, err error) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(map[string]string{"error": err.Error()})
 }

@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"log"
@@ -13,6 +11,7 @@ import (
 	"os"
 	"strings"
 
+	"github.com/unsady/den/internal/api"
 	"github.com/unsady/den/internal/approve"
 	"github.com/unsady/den/internal/mapper"
 	"github.com/unsady/den/internal/proc"
@@ -23,11 +22,10 @@ import (
 // good goes on at once. Otherwise the command returns, so the agent's turn
 // does not have to wait for the user, and den runs the command again as the
 // agent once they allow it.
-func (d *daemon) serveMap(w http.ResponseWriter, r *http.Request) {
+func (d *daemon) serveMap(w http.ResponseWriter, r *http.Request) error {
 	var req MapRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-		fail(w, http.StatusBadRequest, err)
-		return
+	if err := api.Decode(w, r, &req, 1<<20); err != nil {
+		return err
 	}
 
 	if req.Run != "" {
@@ -37,19 +35,16 @@ func (d *daemon) serveMap(w http.ResponseWriter, r *http.Request) {
 		d.mu.Unlock()
 		// The grant covers the run the user saw, not another one.
 		if !ok || !sameRun(granted, req) {
-			fail(w, http.StatusForbidden, errors.New("this run was not allowed"))
-			return
+			return api.Errorf(http.StatusForbidden, "this run was not allowed")
 		}
-		reply(w, http.StatusOK, MapReply{Allowed: true})
-		return
+		return api.JSON(w, http.StatusOK, MapReply{Allowed: true})
 	}
 
 	// den tells the agent's session what came of the run, so it runs only
 	// for a session den has.
 	s, err := d.db.Session(d.ctx, req.Session)
 	if err != nil {
-		fail(w, http.StatusBadRequest, fmt.Errorf("den cannot tell which session runs it: DEN_SESSION names none it has: %w", err))
-		return
+		return api.Errorf(http.StatusBadRequest, "den cannot tell which session runs it: DEN_SESSION names none it has: %w", err)
 	}
 
 	model := req.Provider + "/" + req.Model
@@ -72,17 +67,17 @@ func (d *daemon) serveMap(w http.ResponseWriter, r *http.Request) {
 	waiting, err := d.later(q, func(err error) { d.mapLater(req, what, err) })
 	switch {
 	case err != nil:
-		fail(w, http.StatusServiceUnavailable, err)
+		return api.Status(http.StatusServiceUnavailable, err)
 	case waiting:
-		reply(w, http.StatusAccepted, MapReply{Waiting: true})
+		return api.JSON(w, http.StatusAccepted, MapReply{Waiting: true})
 	case s.Kind != store.KindJob:
 		// A run goes on in den's background even when a rule allows it, so
 		// the user can talk to the agent meanwhile. A job's agent runs its
 		// own: its reply is the job's result, which needs the run's.
 		go d.mapLater(req, what, nil)
-		reply(w, http.StatusAccepted, MapReply{Started: true})
+		return api.JSON(w, http.StatusAccepted, MapReply{Started: true})
 	default:
-		reply(w, http.StatusOK, MapReply{Allowed: true})
+		return api.JSON(w, http.StatusOK, MapReply{Allowed: true})
 	}
 }
 
