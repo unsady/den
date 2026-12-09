@@ -37,7 +37,7 @@ func (c *Chat) receiveFile(ctx context.Context, telegram *notify.Telegram, m not
 	case m.File.Photo:
 		e = entry{text: "[The user sent a photo, attached and saved at " + path + "]", image: path, file: kept("photo.jpg", data)}
 	case m.File.Voice:
-		e = entry{text: c.voiceText(ctx, path, data), shown: "🎙 Voice message"}
+		e = c.voice(ctx, path, data)
 	default:
 		name := m.File.Name
 		if name == "" {
@@ -110,20 +110,24 @@ func (c *Chat) hold(ctx context.Context, telegram *notify.Telegram, m notify.Mes
 	a.timer = timer
 }
 
-// voiceText describes a voice message saved at path with its transcript, or
-// says why there is none.
-func (c *Chat) voiceText(ctx context.Context, path string, data []byte) string {
+// voice is a voice message saved at path: the agent reads its transcript,
+// or why there is none, and the apps show the transcript.
+func (c *Chat) voice(ctx context.Context, path string, data []byte) entry {
 	text, err := transcribe.Text(ctx, c.cfg, path, data)
+	saved := "[The user sent a voice message, saved at " + path + ". "
 	switch {
 	case errors.Is(err, transcribe.ErrNotConfigured):
-		return "[The user sent a voice message, saved at " + path + ". den has no speech-to-text set up, so there is no transcript.]"
+		return entry{text: saved + "den has no speech-to-text set up, so there is no transcript.]", shown: "🎙 Voice message"}
 	case err != nil:
 		log.Printf("chat: transcribe: %v", err)
-		return "[The user sent a voice message, saved at " + path + ". Transcribing it failed: " + err.Error() + "]"
+		return entry{text: saved + "Transcribing it failed: " + err.Error() + "]", shown: "🎙 Voice message"}
 	case text == "":
-		return "[The user sent a voice message, saved at " + path + ". The transcript is empty.]"
+		return entry{text: saved + "The transcript is empty.]", shown: "🎙 Voice message"}
 	}
-	return text + "\n[The user said this in a voice message, saved at " + path + "; the text is its transcript.]"
+	return entry{
+		text:  text + "\n[The user said this in a voice message, saved at " + path + "; the text is its transcript.]",
+		shown: "🎙 " + text,
+	}
 }
 
 // saveFile downloads the file into the day's inbox folder and returns its

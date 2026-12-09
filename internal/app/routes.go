@@ -19,6 +19,7 @@ import (
 	"github.com/unsady/den/internal/push"
 	"github.com/unsady/den/internal/store"
 	"github.com/unsady/den/internal/today"
+	"github.com/unsady/den/internal/transcribe"
 )
 
 // answers are the app's names for the answers to a question.
@@ -65,6 +66,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /new", s.newSession)
 	mux.HandleFunc("POST /messages", s.sendMessage)
 	mux.HandleFunc("POST /stop", s.stop)
+	mux.HandleFunc("POST /transcribe", s.transcribe)
 
 	mux.HandleFunc("GET /jobs", s.listJobs)
 	mux.HandleFunc("GET /memory", s.readMemory)
@@ -372,6 +374,30 @@ func (s *Server) sendMessage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	reply(w, map[string]bool{"sent": true})
+}
+
+// transcribe turns the audio in the body into text for the user to send.
+func (s *Server) transcribe(w http.ResponseWriter, r *http.Request) {
+	audio, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxDictation))
+	if err != nil {
+		fail(w, http.StatusRequestEntityTooLarge, err)
+		return
+	}
+	if len(audio) == 0 {
+		fail(w, http.StatusBadRequest, errors.New("no audio"))
+		return
+	}
+
+	text, err := transcribe.Text(r.Context(), s.cfg, "dictation.wav", audio)
+	switch {
+	case errors.Is(err, transcribe.ErrNotConfigured):
+		fail(w, http.StatusConflict, err)
+		return
+	case err != nil:
+		fail(w, http.StatusInternalServerError, err)
+		return
+	}
+	reply(w, map[string]string{"text": text})
 }
 
 func (s *Server) listJobs(w http.ResponseWriter, r *http.Request) {

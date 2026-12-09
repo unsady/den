@@ -74,7 +74,7 @@ func fakeTools(t *testing.T) {
 	t.Helper()
 	bin := t.TempDir()
 	tools := map[string]string{
-		"opusdec": "#!/bin/sh\ncp \"$4\" \"$5\"\n",
+		"opusdec": "#!/bin/sh\n{ printf 'decoded '; cat \"$4\"; } > \"$5\"\n",
 		"transcribe-cli": `#!/bin/sh
 lang=none
 while [ $# -gt 1 ]; do
@@ -130,10 +130,6 @@ func TestLocal(t *testing.T) {
 
 	dir := t.TempDir()
 	cfg := config.Config{State: dir, VoiceModel: "tiny", VoiceLanguage: "en"}
-	voice := filepath.Join(dir, "voice.ogg")
-	if err := os.WriteFile(voice, []byte("hello"), 0o600); err != nil {
-		t.Fatal(err)
-	}
 	old := filepath.Join(dir, "models", "ggml-small-q8_0.bin")
 	if err := os.MkdirAll(filepath.Dir(old), 0o755); err != nil {
 		t.Fatal(err)
@@ -142,7 +138,7 @@ func TestLocal(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := Text(context.Background(), cfg, voice, nil); err == nil || !strings.Contains(err.Error(), "not downloaded yet") {
+	if _, err := Text(context.Background(), cfg, "voice.ogg", []byte("hello")); err == nil || !strings.Contains(err.Error(), "not downloaded yet") {
 		t.Fatalf("before the download: %v", err)
 	}
 	if err := Prepare(context.Background(), cfg); err != nil {
@@ -151,14 +147,20 @@ func TestLocal(t *testing.T) {
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Fatalf("the replaced model is still there: %v", err)
 	}
-	text, err := Text(context.Background(), cfg, voice, nil)
-	if err != nil || text != "heard hello lang=en model=weights of tiny" {
+	text, err := Text(context.Background(), cfg, "voice.ogg", []byte("hello"))
+	if err != nil || text != "heard decoded hello lang=en model=weights of tiny" {
 		t.Fatalf("Text = %q, %v", text, err)
 	}
 
 	cfg.VoiceLanguage = "auto"
-	if text, _ := Text(context.Background(), cfg, voice, nil); text != "heard hello lang=none model=weights of tiny" {
+	if text, _ := Text(context.Background(), cfg, "voice.ogg", []byte("hello")); text != "heard decoded hello lang=none model=weights of tiny" {
 		t.Fatalf("auto passed a language: %q", text)
+	}
+
+	// The apps' WAV goes to the model as it is, not through opusdec.
+	wav := []byte("RIFF....WAVE")
+	if text, err := Text(context.Background(), cfg, "dictation.wav", wav); err != nil || text != "heard RIFF....WAVE lang=none model=weights of tiny" {
+		t.Fatalf("WAV: %q, %v", text, err)
 	}
 }
 

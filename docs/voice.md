@@ -1,6 +1,6 @@
 # Voice messages
 
-den transcribes the voice messages you send, so the agent reads what you said. It needs one of the two setups below.
+den transcribes the voice messages you send, so the agent reads what you said, and the apps show the transcript. In the iPhone app, the microphone by Send records what you say and den puts the text in the input, for you to check before sending. Both need one of the two setups below.
 
 ## In the container
 

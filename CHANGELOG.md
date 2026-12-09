@@ -10,9 +10,15 @@ release notes.
 
 - Voice messages go through transcribe.cpp, and `DEN_VOICE_MODEL` picks one of six models, such as `parakeet-v3` for 25 European languages, `gigaam-v3` for Russian, or `cohere-transcribe-2-nano`; the guide lists their languages and memory. They replace `DEN_WHISPER_MODEL` and `DEN_WHISPER_LANGUAGE`, which den no longer reads: set `DEN_VOICE_MODEL` and `DEN_VOICE_LANGUAGE` instead. den deletes the model a new one replaces.
 
+- The apps show a voice message's transcript in place of "Voice message".
+
+- The iPhone app keeps the model in the … menu rather than by the input, and a picked session's chip takes the room left in its row.
+
 - den's container joins a network of its own, so the agent can no longer reach your other containers, such as a development database without a password. It takes effect at the next `den update` or `den restart`.
 
 ### Added
+
+- The iPhone app takes dictation: the microphone by Send records what you say, and den's voice model or service turns it into text in the input, for you to check before sending. The microphone shows once den has one set up.
 
 - The agent can read a Postgres database: `den db add` keeps the connection string from the agent, which runs read-only queries through den. A database behind a server goes through SSH with a key den makes, limited to the database's port. `--database` opens another database of the same server, and `den db host` follows a new address.
 

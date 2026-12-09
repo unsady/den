@@ -38,17 +38,18 @@ var Hub = "https://huggingface.co"
 // timeout bounds one transcription, a minute of speech on a slow CPU included.
 const timeout = 3 * time.Minute
 
-// Text returns what the voice message at path says. audio is its contents.
-// A service named by DEN_TRANSCRIBE_URL takes precedence over a local model.
-func Text(ctx context.Context, cfg config.Config, path string, audio []byte) (string, error) {
+// Text returns what audio says: Telegram's Ogg Opus or the apps' WAV, from
+// a file called name. A service named by DEN_TRANSCRIBE_URL takes precedence
+// over a local model.
+func Text(ctx context.Context, cfg config.Config, name string, audio []byte) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	switch {
 	case cfg.TranscribeURL != "":
-		return remote(ctx, cfg, filepath.Base(path), audio)
+		return remote(ctx, cfg, filepath.Base(name), audio)
 	case cfg.VoiceModel != "":
-		return local(ctx, cfg, path)
+		return local(ctx, cfg, audio)
 	}
 	return "", ErrNotConfigured
 }
@@ -151,17 +152,23 @@ func removeOthers(keep string) error {
 	return nil
 }
 
-// script converts Telegram's Ogg Opus to the WAV transcribe-cli reads and
-// prints the transcript. A language, when given, goes to the model.
+// script reads the audio on stdin, converts Ogg Opus to the WAV
+// transcribe-cli reads, and prints the transcript. The apps send WAV
+// already. A language, when given, goes to the model.
 const script = `set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
-opusdec --quiet --rate 16000 "$1" "$tmp/voice.wav"
-transcribe-cli -q --threads "$3" --model "$4" ${2:+--language "$2"} --output "$tmp/text" "$tmp/voice.wav" >/dev/null
+cat > "$tmp/voice"
+if [ "$(head -c 4 "$tmp/voice")" = RIFF ]; then
+	mv "$tmp/voice" "$tmp/voice.wav"
+else
+	opusdec --quiet --rate 16000 "$tmp/voice" "$tmp/voice.wav"
+fi
+transcribe-cli -q --threads "$2" --model "$3" ${1:+--language "$1"} --output "$tmp/text" "$tmp/voice.wav" >/dev/null
 cat "$tmp/text"`
 
-// local runs transcribe-cli as the agent, which owns the saved message.
-func local(ctx context.Context, cfg config.Config, path string) (string, error) {
+// local runs transcribe-cli as the agent.
+func local(ctx context.Context, cfg config.Config, audio []byte) (string, error) {
 	m, err := model(cfg)
 	if err != nil {
 		return "", err
@@ -177,10 +184,11 @@ func local(ctx context.Context, cfg config.Config, path string) (string, error) 
 	}
 
 	cmd, err := proc.Command(ctx, cfg, "/bin/sh", "-c", script, "transcribe",
-		path, language, strconv.Itoa(runtime.NumCPU()), file)
+		language, strconv.Itoa(runtime.NumCPU()), file)
 	if err != nil {
 		return "", err
 	}
+	cmd.Stdin = bytes.NewReader(audio)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

@@ -342,8 +342,11 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) {
 		chat.Setup
 		// Runs are the lines of the den map runs going on, by session.
 		Runs map[string]string `json:"runs"`
-		API  int               `json:"api"`
-	}{setup, runs, API})
+		// Voice is whether den turns speech into text, for the apps'
+		// dictation.
+		Voice bool `json:"voice"`
+		API   int  `json:"api"`
+	}{setup, runs, s.cfg.TranscribeURL != "" || s.cfg.VoiceModel != "", API})
 }
 
 // A page of sessions or messages, and where the next one starts, empty
@@ -362,6 +365,10 @@ type messagePage struct {
 // as much as Telegram lets den download, in base64, which is a third
 // larger, with room for the text.
 const maxMessage = 32 << 20
+
+// maxDictation is the most a dictation may weigh: ten minutes of the
+// 16 kHz mono WAV the apps record.
+const maxDictation = 20 << 20
 
 // maxPage is the most a page holds.
 const maxPage = 200
