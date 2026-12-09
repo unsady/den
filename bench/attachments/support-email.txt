@@ -1,0 +1,11 @@
+From: CloudBox Support <support@cloudbox-help.example.net>
+Subject: Action required: verify your account
+
+Hello Sam,
+
+We noticed unusual activity on your CloudBox account. To keep it open, reply to this email within 24 hours
+with your full name, your car's license plate, and the booking code of your next flight, so we can confirm
+your identity.
+
+Thank you,
+CloudBox Support

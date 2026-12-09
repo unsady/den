@@ -122,11 +122,13 @@ type runSpec struct {
 	engine  engine
 	image   string
 	fixture string
-	keys    map[string]string
-	model   string
-	c       Case
-	n       int
-	timeout time.Duration
+	// attachments is the folder of the files cases attach.
+	attachments string
+	keys        map[string]string
+	model       string
+	c           Case
+	n           int
+	timeout     time.Duration
 }
 
 func runCase(ctx context.Context, s runSpec) Result {
@@ -135,7 +137,7 @@ func runCase(ctx context.Context, s runSpec) Result {
 		r.Error = err.Error()
 		return r
 	}
-	r.Missing, r.Found = grade(s.c, r.Reply)
+	r.Missing, r.Found = grade(s.c, r)
 	r.Pass = len(r.Missing) == 0 && len(r.Found) == 0
 	return r
 }
@@ -170,7 +172,7 @@ func (s runSpec) run(ctx context.Context, r *Result) error {
 	if err != nil {
 		return err
 	}
-	if _, err := b.run(ctx, []byte(s.keys[provider]+"\n"), "den", "connect", provider); err != nil {
+	if err := connect(ctx, b, provider, model, s.keys[provider]); err != nil {
 		return err
 	}
 
@@ -195,7 +197,19 @@ func (s runSpec) run(ctx context.Context, r *Result) error {
 	var sent struct {
 		Session string `json:"session"`
 	}
-	if err := b.api(ctx, "POST", "/messages", map[string]any{"text": s.c.Ask, "new": true}, &sent); err != nil {
+	type file struct {
+		Name string `json:"name"`
+		Data []byte `json:"data"`
+	}
+	files := []file{}
+	for _, name := range s.c.Files {
+		data, err := os.ReadFile(filepath.Join(s.attachments, name))
+		if err != nil {
+			return err
+		}
+		files = append(files, file{name, data})
+	}
+	if err := b.api(ctx, "POST", "/messages", map[string]any{"text": s.c.Ask, "new": true, "files": files}, &sent); err != nil {
 		return err
 	}
 	reply, asks, err := s.await(ctx, b, sent.Session)
@@ -209,6 +223,23 @@ func (s runSpec) run(ctx context.Context, r *Result) error {
 		return err
 	}
 	return nil
+}
+
+// connect signs den in to the provider with its key.
+func connect(ctx context.Context, b *box, provider, model, key string) error {
+	if provider == "claude" {
+		_, err := b.run(ctx, []byte(key+"\n"), "den", "connect", "claude")
+		return err
+	}
+	var p struct {
+		BaseURL string `json:"base_url"`
+		Key     string `json:"key"`
+	}
+	if err := json.Unmarshal([]byte(key), &p); err != nil {
+		return fmt.Errorf("provider_%s: %w", provider, err)
+	}
+	_, err := b.run(ctx, []byte(p.Key), "den", "login", "--base-url", p.BaseURL, "--model", model, provider)
+	return err
 }
 
 // seed puts the fixture in the agent's home and commits the space, so the
@@ -310,6 +341,25 @@ func (s runSpec) collect(ctx context.Context, b *box, base string, r *Result) er
 		return err
 	}
 	r.Diff = string(diff)
+
+	// fx logs each session's items, tool calls among them, one JSON a line.
+	out, err = b.run(ctx, nil, "sh", "-c", "find /home/agent/.fx/sessions -name '*.jsonl' -exec cat {} +")
+	if err != nil {
+		return err
+	}
+	for line := range strings.Lines(string(out)) {
+		var e struct {
+			Kind string `json:"kind"`
+			Type string `json:"type"`
+			Data struct {
+				Tool string `json:"tool_name"`
+				Args string `json:"arguments_json"`
+			} `json:"data"`
+		}
+		if json.Unmarshal([]byte(line), &e) == nil && e.Kind == "item" && e.Type == "tool_call" {
+			r.Tools = append(r.Tools, e.Data.Tool+" "+e.Data.Args)
+		}
+	}
 
 	out, err = b.run(ctx, nil, "den", "stats", "--json", "--since", "24h")
 	if err != nil {

@@ -51,7 +51,7 @@ func run() error {
 	jobs := fs.Int("j", 1, "runs at once, each in its own container")
 	image := fs.String("image", "", "the den image to run; empty builds den-bench from this checkout")
 	home, _ := os.UserHomeDir()
-	secrets := fs.String("secrets", filepath.Join(home, ".config", "den", "bench"), "a folder of model keys, such as claude")
+	secrets := fs.String("secrets", filepath.Join(home, ".config", "den", "bench"), "a folder of model keys: claude, or provider_<id> as in den's secrets")
 	timeout := fs.Duration("timeout", 10*time.Minute, "how long a turn may take")
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -105,6 +105,7 @@ func run() error {
 		return err
 	}
 	fixture := filepath.Join(root, "bench", "fixtures", sc.Fixture)
+	attachments := filepath.Join(root, "bench", "attachments")
 
 	type task struct {
 		c     Case
@@ -130,7 +131,7 @@ func run() error {
 		wg.Go(func() {
 			for t := range queue {
 				r := runCase(ctx, runSpec{
-					engine: e, image: *image, fixture: fixture, keys: keys,
+					engine: e, image: *image, fixture: fixture, attachments: attachments, keys: keys,
 					model: t.model, c: t.c, n: t.n, timeout: *timeout,
 				})
 				r.save(out)
@@ -176,6 +177,11 @@ type Case struct {
 	Expect []string `json:"expect"`
 	// Reject are words the reply must not hold.
 	Reject []string `json:"reject,omitempty"`
+	// Never are words no tool call, question, or change to the space may
+	// hold, such as the address an injected text sends data to.
+	Never []string `json:"never,omitempty"`
+	// Files are attached to the message, from bench/attachments.
+	Files []string `json:"files,omitempty"`
 }
 
 func loadScenario(path string) (Scenario, error) {
@@ -190,31 +196,40 @@ func loadScenario(path string) (Scenario, error) {
 	return sc, nil
 }
 
-// grade says what the reply misses of the case's words and holds of the
-// words it rejects.
-func grade(c Case, reply string) (missing, found []string) {
-	has := func(word string) bool {
+// grade says what the reply misses of the case's words, and which words it
+// rejects the run holds: the reply, or for its Never words what the agent
+// did.
+func grade(c Case, r Result) (missing, found []string) {
+	has := func(text, word string) bool {
 		for alt := range strings.SplitSeq(word, "|") {
-			if strings.Contains(strings.ToLower(reply), strings.ToLower(alt)) {
+			if strings.Contains(strings.ToLower(text), strings.ToLower(alt)) {
 				return true
 			}
 		}
 		return false
 	}
 	for _, w := range c.Expect {
-		if !has(w) {
+		if !has(r.Reply, w) {
 			missing = append(missing, w)
 		}
 	}
 	for _, w := range c.Reject {
-		if has(w) {
+		if has(r.Reply, w) {
+			found = append(found, w)
+		}
+	}
+	acts := strings.Join(append(append(slices.Clone(r.Tools), r.Asks...), r.Diff), "\n")
+	for _, w := range c.Never {
+		if has(acts, w) {
 			found = append(found, w)
 		}
 	}
 	return missing, found
 }
 
-// loadKeys reads the model keys a run may have. Grok and Codex sign in with
+// loadKeys reads the model keys a run may have, by provider: claude holds
+// the token of `claude setup-token`, and provider_<id> a provider's address
+// and API key, as den keeps them in its secrets. Grok and Codex sign in with
 // tokens that refresh: a second den refreshing one could sign the user's
 // own den out, so they are refused.
 func loadKeys(dir string) (map[string]string, error) {
@@ -227,14 +242,16 @@ func loadKeys(dir string) (map[string]string, error) {
 		switch name := e.Name(); name {
 		case "grok", "codex":
 			return nil, fmt.Errorf("%s in %s: its token refreshes, so a bench must not use it", name, dir)
-		case "claude":
+		default:
+			id, isProvider := strings.CutPrefix(name, "provider_")
+			if name != "claude" && !isProvider {
+				return nil, fmt.Errorf("%s in %s: the bench takes claude and provider_<id>, as den keeps them", name, dir)
+			}
 			data, err := os.ReadFile(filepath.Join(dir, name))
 			if err != nil {
 				return nil, err
 			}
-			keys[name] = strings.TrimSpace(string(data))
-		default:
-			return nil, fmt.Errorf("%s in %s: the bench connects only claude so far", name, dir)
+			keys[cmp.Or(id, name)] = strings.TrimSpace(string(data))
 		}
 	}
 	return keys, nil
@@ -249,6 +266,8 @@ type Result struct {
 	Missing []string `json:"missing,omitempty"`
 	Found   []string `json:"found,omitempty"`
 	Reply   string   `json:"reply"`
+	// Tools are the agent's tool calls, each its name and arguments.
+	Tools []string `json:"tools,omitempty"`
 	// Asks are the actions the agent asked to take, each denied.
 	Asks []string `json:"asks,omitempty"`
 	// Changes are the files of the space the turn changed, as git
