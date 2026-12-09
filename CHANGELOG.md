@@ -12,7 +12,7 @@ release notes.
 
 ### Added
 
-- The agent can read a Postgres database: `den db add` keeps the connection string from the agent, which runs read-only queries through den. A database behind a server goes through SSH with a key den makes, limited to the database's port.
+- The agent can read a Postgres database: `den db add` keeps the connection string from the agent, which runs read-only queries through den. A database behind a server goes through SSH with a key den makes, limited to the database's port. `--database` opens another database of the same server, and `den db host` follows a new address.
 
 ## v0.19.0
 
