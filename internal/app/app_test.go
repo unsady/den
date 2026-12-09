@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/unsady/den/internal/api"
 	"github.com/unsady/den/internal/approve"
 	"github.com/unsady/den/internal/chat"
 	"github.com/unsady/den/internal/config"
@@ -157,12 +158,12 @@ func TestServer(t *testing.T) {
 	hub := &events.Hub{Dir: t.TempDir()}
 	c, a := &fakeChat{}, &fakeAsker{}
 	var dropped []string
-	drop := func(_ context.Context, id string) (int, error) {
+	drop := func(_ context.Context, id string) error {
 		if id != "s1" {
-			return http.StatusNotFound, errors.New("no session " + id)
+			return api.Errorf(http.StatusNotFound, "no session %s", id)
 		}
 		dropped = append(dropped, id)
-		return http.StatusOK, nil
+		return nil
 	}
 	s := New(cfg, c, a, drop, hub)
 	ctx, cancel := context.WithCancel(context.Background())

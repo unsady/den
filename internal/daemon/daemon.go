@@ -21,6 +21,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/unsady/den/internal/api"
 	"github.com/unsady/den/internal/app"
 	"github.com/unsady/den/internal/approve"
 	"github.com/unsady/den/internal/chat"
@@ -520,7 +521,7 @@ func (d *daemon) run(j jobs.Job) jobs.Run {
 	// so does one with an action that waits for the user, since den
 	// tells its agent what came of it there.
 	if silent(j, run, quiet) && run.SessionID != "" && !d.reports.waits(run.SessionID) {
-		if _, err := d.deleteSession(d.ctx, run.SessionID); err != nil {
+		if err := d.deleteSession(d.ctx, run.SessionID); err != nil {
 			log.Printf("job %s: delete session: %v", j.Name, err)
 		}
 		run.SessionID = ""
@@ -704,18 +705,18 @@ func (d *daemon) ListJobs() []jobs.Job {
 }
 
 // deleteSession deletes session id from fx and from den's store, fx first,
-// so a failure leaves it to delete again. On an error it returns the HTTP
-// status that suits it.
-func (d *daemon) deleteSession(ctx context.Context, id string) (int, error) {
+// so a failure leaves it to delete again. Its error carries the HTTP status
+// that suits it.
+func (d *daemon) deleteSession(ctx context.Context, id string) error {
 	// fx saves a session with its first turn, so it may not have one den
 	// named, and den may not know one fx has.
 	inFX, err := d.fxSessions()
 	if err != nil {
-		return http.StatusInternalServerError, err
+		return err
 	}
 	_, err = d.db.Session(ctx, id)
 	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		return http.StatusInternalServerError, err
+		return err
 	}
 	return d.dropSession(ctx, id, inFX[id], err == nil)
 }
@@ -735,9 +736,9 @@ func (d *daemon) fxSessions() (map[string]bool, error) {
 
 // dropSession is deleteSession for a session that fx and den's store have
 // as inFX and inStore say.
-func (d *daemon) dropSession(ctx context.Context, id string, inFX, inStore bool) (int, error) {
+func (d *daemon) dropSession(ctx context.Context, id string, inFX, inStore bool) error {
 	if !inFX && !inStore {
-		return http.StatusNotFound, fmt.Errorf("no session %s", id)
+		return api.Errorf(http.StatusNotFound, "no session %s", id)
 	}
 
 	drop := func() error {
@@ -750,12 +751,12 @@ func (d *daemon) dropSession(ctx context.Context, id string, inFX, inStore bool)
 	}
 	if err := d.chat.Forget(id, drop); err != nil {
 		if errors.Is(err, chat.ErrBusy) {
-			return http.StatusConflict, err
+			return api.Status(http.StatusConflict, err)
 		}
-		return http.StatusInternalServerError, err
+		return err
 	}
 	d.models.ForgetSession(id)
-	return http.StatusOK, nil
+	return nil
 }
 
 // Answer passes the user's answer from the chat to a question den asked,
@@ -977,56 +978,52 @@ func CheckSource(source string) error {
 
 func (d *daemon) routes() http.Handler {
 	mux := http.NewServeMux()
+	handle := func(pattern string, f api.Func) { mux.Handle(pattern, f) }
 
-	mux.HandleFunc("GET /stats", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /stats", func(w http.ResponseWriter, r *http.Request) error {
 		since, err := time.ParseDuration(r.URL.Query().Get("since"))
 		if err != nil || since <= 0 {
 			since = 24 * time.Hour
 		}
-		reply(w, http.StatusOK, d.models.Calls(time.Now().Add(-since)))
+		return api.JSON(w, http.StatusOK, d.models.Calls(time.Now().Add(-since)))
 	})
 
-	mux.HandleFunc("GET /about", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /about", func(w http.ResponseWriter, r *http.Request) error {
 		a, err := d.chat.About(r.Context(), r.URL.Query().Get("session"))
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
-			return
+			return err
 		}
-		reply(w, http.StatusOK, a)
+		return api.JSON(w, http.StatusOK, a)
 	})
 
-	mux.HandleFunc("GET /models", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /models", func(w http.ResponseWriter, r *http.Request) error {
 		list, err := d.chat.Offered(r.Context())
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
-			return
+			return err
 		}
-		reply(w, http.StatusOK, list)
+		return api.JSON(w, http.StatusOK, list)
 	})
 
-	mux.HandleFunc("GET /services", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /services", func(w http.ResponseWriter, r *http.Request) error {
 		list, err := fetch.LoadCustom(d.cfg)
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
-			return
+			return err
 		}
-		reply(w, http.StatusOK, list)
+		return api.JSON(w, http.StatusOK, list)
 	})
 
-	mux.HandleFunc("GET /jobs", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /jobs", func(w http.ResponseWriter, r *http.Request) error {
 		list, err := d.store.List()
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
-			return
+			return err
 		}
-		reply(w, http.StatusOK, list)
+		return api.JSON(w, http.StatusOK, list)
 	})
 
-	mux.HandleFunc("POST /jobs", func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /jobs", func(w http.ResponseWriter, r *http.Request) error {
 		var req AddRequest
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+		if err := api.Decode(w, r, &req, 0); err != nil {
+			return err
 		}
 		j, err := d.store.Add(jobs.Job{
 			Name:     req.Name,
@@ -1037,8 +1034,7 @@ func (d *daemon) routes() http.Handler {
 			Silent:   req.Silent,
 		}, time.Now())
 		if err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+			return api.Status(http.StatusBadRequest, err)
 		}
 		// A repeating job goes on working after the chat that added it, so
 		// /log shows it.
@@ -1046,58 +1042,54 @@ func (d *daemon) routes() http.Handler {
 			d.ask.Note(fmt.Sprintf("Job %s added: %s", j.Name, j.Schedule), approve.Went)
 		}
 		d.chat.JobsChanged()
-		reply(w, http.StatusCreated, j)
+		return api.JSON(w, http.StatusCreated, j)
 	})
 
-	mux.HandleFunc("PATCH /jobs/{ref}", func(w http.ResponseWriter, r *http.Request) {
+	handle("PATCH /jobs/{ref}", func(w http.ResponseWriter, r *http.Request) error {
 		var req jobs.Change
-		if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+		if err := api.Decode(w, r, &req, 0); err != nil {
+			return err
 		}
 
 		j, err := d.store.Edit(r.PathValue("ref"), req, time.Now())
 		switch {
 		case errors.Is(err, jobs.ErrNotFound):
-			fail(w, http.StatusNotFound, err)
+			return api.Status(http.StatusNotFound, err)
 		case err != nil:
-			fail(w, http.StatusBadRequest, err)
+			return api.Status(http.StatusBadRequest, err)
 		default:
 			if !j.Once {
 				d.ask.Note(fmt.Sprintf("Job %s edited: %s", j.Name, j.Schedule), approve.Went)
 			}
 			d.chat.JobsChanged()
-			reply(w, http.StatusOK, j)
+			return api.JSON(w, http.StatusOK, j)
 		}
 	})
 
-	mux.HandleFunc("DELETE /jobs/{ref}", func(w http.ResponseWriter, r *http.Request) {
+	handle("DELETE /jobs/{ref}", func(w http.ResponseWriter, r *http.Request) error {
 		j, err := d.store.Remove(r.PathValue("ref"))
 		if err != nil {
-			fail(w, http.StatusNotFound, err)
-			return
+			return api.Status(http.StatusNotFound, err)
 		}
 		if !j.Once {
 			d.ask.Note(fmt.Sprintf("Job %s removed", j.Name), approve.Went)
 		}
 		d.chat.JobsChanged()
-		reply(w, http.StatusOK, j)
+		return api.JSON(w, http.StatusOK, j)
 	})
 
-	mux.HandleFunc("POST /jobs/{ref}/run", func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /jobs/{ref}/run", func(w http.ResponseWriter, r *http.Request) error {
 		j, err := d.store.Get(r.PathValue("ref"))
 		if err != nil {
-			fail(w, http.StatusNotFound, err)
-			return
+			return api.Status(http.StatusNotFound, err)
 		}
 		if !d.start(j) {
-			fail(w, http.StatusConflict, fmt.Errorf("job %s is already running", j.Name))
-			return
+			return api.Errorf(http.StatusConflict, "job %s is already running", j.Name)
 		}
-		reply(w, http.StatusAccepted, j)
+		return api.JSON(w, http.StatusAccepted, j)
 	})
 
-	mux.HandleFunc("GET /jobs/{ref}/runs", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /jobs/{ref}/runs", func(w http.ResponseWriter, r *http.Request) error {
 		// A removed job's runs stay under its name.
 		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 		if n <= 0 {
@@ -1105,20 +1097,18 @@ func (d *daemon) routes() http.Handler {
 		}
 		runs, err := d.store.Runs(r.PathValue("ref"), n)
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
-			return
+			return err
 		}
-		reply(w, http.StatusOK, runs)
+		return api.JSON(w, http.StatusOK, runs)
 	})
 
 	// The sessions of job runs, for the nightly review to leave out; with
 	// ?own, only the runs of den's own jobs, whose reads of skills are
 	// upkeep, not use.
-	mux.HandleFunc("GET /sessions/runs", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /sessions/runs", func(w http.ResponseWriter, r *http.Request) error {
 		runs, err := d.db.Sessions(r.Context(), store.Filter{Kinds: []store.Kind{store.KindJob}, Shelf: store.Everywhere})
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
-			return
+			return err
 		}
 		ids := make([]string, 0, len(runs))
 		for _, run := range runs {
@@ -1127,122 +1117,107 @@ func (d *daemon) routes() http.Handler {
 			}
 			ids = append(ids, run.ID)
 		}
-		reply(w, http.StatusOK, ids)
+		return api.JSON(w, http.StatusOK, ids)
 	})
 
-	mux.HandleFunc("DELETE /sessions/{id}", func(w http.ResponseWriter, r *http.Request) {
+	handle("DELETE /sessions/{id}", func(w http.ResponseWriter, r *http.Request) error {
 		id := r.PathValue("id")
-		if status, err := d.deleteSession(r.Context(), id); err != nil {
-			fail(w, status, err)
-			return
+		if err := d.deleteSession(r.Context(), id); err != nil {
+			return err
 		}
-		reply(w, http.StatusOK, map[string]string{"id": id})
+		return api.JSON(w, http.StatusOK, map[string]string{"id": id})
 	})
 
-	archive := func(archived bool) http.HandlerFunc {
-		return func(w http.ResponseWriter, r *http.Request) {
+	archive := func(archived bool) api.Func {
+		return func(w http.ResponseWriter, r *http.Request) error {
 			id := r.PathValue("id")
 			err := d.chat.Archive(r.Context(), id, archived)
 			switch {
 			case errors.Is(err, store.ErrNotFound):
-				fail(w, http.StatusNotFound, fmt.Errorf("no session %s", id))
-				return
+				return api.Errorf(http.StatusNotFound, "no session %s", id)
 			case err != nil:
-				fail(w, http.StatusInternalServerError, err)
-				return
+				return err
 			}
-			reply(w, http.StatusOK, map[string]any{"id": id, "archived": archived})
+			return api.JSON(w, http.StatusOK, map[string]any{"id": id, "archived": archived})
 		}
 	}
-	mux.HandleFunc("POST /sessions/{id}/archive", archive(true))
-	mux.HandleFunc("DELETE /sessions/{id}/archive", archive(false))
+	handle("POST /sessions/{id}/archive", archive(true))
+	handle("DELETE /sessions/{id}/archive", archive(false))
 
-	mux.HandleFunc("POST /remembered", func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /remembered", func(w http.ResponseWriter, r *http.Request) error {
 		var req RememberedRequest
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+		if err := api.Decode(w, r, &req, 4096); err != nil {
+			return err
 		}
 		if req.Session == "" {
-			fail(w, http.StatusBadRequest, errors.New("no session"))
-			return
+			return api.Errorf(http.StatusBadRequest, "no session")
 		}
 
 		if err := d.chat.Remember(req.Session, req.Text); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+			return api.Status(http.StatusBadRequest, err)
 		}
-		reply(w, http.StatusOK, map[string]bool{"remembered": true})
+		return api.JSON(w, http.StatusOK, map[string]bool{"remembered": true})
 	})
 
-	mux.HandleFunc("POST /progress", func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /progress", func(w http.ResponseWriter, r *http.Request) error {
 		var req ProgressRequest
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4096)).Decode(&req); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+		if err := api.Decode(w, r, &req, 4096); err != nil {
+			return err
 		}
 		if req.Run != "" {
 			d.runProgress(req.Run, req.Done, req.Total, req.Failed)
 		} else {
 			d.chat.Note(req.Session, req.Text)
 		}
-		reply(w, http.StatusOK, map[string]bool{"shown": true})
+		return api.JSON(w, http.StatusOK, map[string]bool{"shown": true})
 	})
 
-	mux.HandleFunc("POST /map", d.serveMap)
+	handle("POST /map", d.serveMap)
 
-	mux.HandleFunc("POST /send", func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /send", func(w http.ResponseWriter, r *http.Request) error {
 		var req SendRequest
 		// The data arrives base64-encoded, a third larger than the file.
-		body := http.MaxBytesReader(w, r.Body, notify.MaxUpload/3*4+1<<20)
-		if err := json.NewDecoder(body).Decode(&req); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+		if err := api.Decode(w, r, &req, notify.MaxUpload/3*4+1<<20); err != nil {
+			return err
 		}
 		if err := CheckSource(req.Source); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+			return api.Status(http.StatusBadRequest, err)
 		}
 		ctx, cancel := context.WithTimeout(d.ctx, 5*time.Minute)
 		defer cancel()
 		upload := chat.Upload{Upload: notify.Upload{Name: filepath.Base(req.Name), Data: req.Data, Caption: req.Caption, Source: req.Source}, Widget: req.Widget}
 		replaced, err := d.chat.Send(ctx, req.Session, upload)
 		if errors.Is(err, notify.ErrNotConfigured) {
-			fail(w, http.StatusServiceUnavailable, err)
-			return
+			return api.Status(http.StatusServiceUnavailable, err)
 		} else if err != nil {
-			fail(w, http.StatusBadGateway, err)
-			return
+			return api.Status(http.StatusBadGateway, err)
 		}
 
-		reply(w, http.StatusOK, SendReply{Sent: true, Replaced: replaced})
+		return api.JSON(w, http.StatusOK, SendReply{Sent: true, Replaced: replaced})
 	})
 
-	mux.HandleFunc("GET /search", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /search", func(w http.ResponseWriter, r *http.Request) error {
 		query := strings.TrimSpace(r.URL.Query().Get("q"))
 		n, _ := strconv.Atoi(r.URL.Query().Get("n"))
 		if query == "" {
-			fail(w, http.StatusBadRequest, errors.New("nothing to search for"))
-			return
+			return api.Errorf(http.StatusBadRequest, "nothing to search for")
 		}
 		found, err := d.search.Search(r.Context(), query, min(max(n, 1), 20))
 		if err != nil {
-			fail(w, http.StatusBadGateway, err)
-			return
+			return api.Status(http.StatusBadGateway, err)
 		}
-		reply(w, http.StatusOK, found)
+		return api.JSON(w, http.StatusOK, found)
 	})
 
-	mux.HandleFunc("GET /db", func(w http.ResponseWriter, r *http.Request) {
+	handle("GET /db", func(w http.ResponseWriter, r *http.Request) error {
 		list, err := db.Load(d.cfg)
 		if err != nil {
-			fail(w, http.StatusInternalServerError, err)
-			return
+			return err
 		}
-		reply(w, http.StatusOK, list)
+		return api.JSON(w, http.StatusOK, list)
 	})
 
-	mux.HandleFunc("POST /db/query", func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /db/query", func(w http.ResponseWriter, r *http.Request) error {
 		var req struct {
 			Name string `json:"name"`
 			SQL  string `json:"sql,omitempty"`
@@ -1251,9 +1226,8 @@ func (d *daemon) routes() http.Handler {
 			// Database is another database of the same server, or "".
 			Database string `json:"database,omitempty"`
 		}
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<20)).Decode(&req); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+		if err := api.Decode(w, r, &req, 1<<20); err != nil {
+			return err
 		}
 
 		var result db.Result
@@ -1265,35 +1239,34 @@ func (d *daemon) routes() http.Handler {
 		}
 		switch {
 		case errors.Is(err, db.ErrUnknown):
-			fail(w, http.StatusNotFound, err)
+			return api.Status(http.StatusNotFound, err)
 		case errors.Is(err, db.ErrSecret):
-			fail(w, http.StatusPreconditionFailed, err)
+			return api.Status(http.StatusPreconditionFailed, err)
 		case err != nil:
-			fail(w, http.StatusBadGateway, err)
+			return api.Status(http.StatusBadGateway, err)
 		default:
-			reply(w, http.StatusOK, result)
+			return api.JSON(w, http.StatusOK, result)
 		}
 	})
 
-	mux.HandleFunc("POST /fetch", func(w http.ResponseWriter, r *http.Request) {
+	handle("POST /fetch", func(w http.ResponseWriter, r *http.Request) error {
 		var req fetch.Request
 		// The body arrives base64-encoded, a third larger.
-		if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, fetch.MaxBody/3*4+1<<20)).Decode(&req); err != nil {
-			fail(w, http.StatusBadRequest, err)
-			return
+		if err := api.Decode(w, r, &req, fetch.MaxBody/3*4+1<<20); err != nil {
+			return err
 		}
 		resp, err := d.fetch.Do(r.Context(), req)
 		switch {
 		case errors.Is(err, fetch.ErrRequest):
-			fail(w, http.StatusBadRequest, err)
+			return api.Status(http.StatusBadRequest, err)
 		case errors.Is(err, fetch.ErrSecret):
-			fail(w, http.StatusPreconditionFailed, err)
+			return api.Status(http.StatusPreconditionFailed, err)
 		case errors.Is(err, approve.ErrDenied), errors.Is(err, approve.ErrExpired):
-			fail(w, http.StatusForbidden, err)
+			return api.Status(http.StatusForbidden, err)
 		case err != nil:
-			fail(w, http.StatusBadGateway, err)
+			return api.Status(http.StatusBadGateway, err)
 		default:
-			reply(w, http.StatusOK, resp)
+			return api.JSON(w, http.StatusOK, resp)
 		}
 	})
 
@@ -1317,16 +1290,6 @@ func clipText(text string, n int) string {
 		return text
 	}
 	return string(runes[:n]) + "…"
-}
-
-func reply(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
-	_ = json.NewEncoder(w).Encode(v)
-}
-
-func fail(w http.ResponseWriter, status int, err error) {
-	reply(w, status, map[string]string{"error": err.Error()})
 }
 
 // subscriptionModel gives a subscription's provider, codex or grok, a
