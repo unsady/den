@@ -761,7 +761,7 @@ func TestCompactCommand(t *testing.T) {
 	telegram.message(42, "hello")
 	telegram.expect(t, "resume=none msg=hello lines=1")
 	telegram.message(42, "/compact")
-	telegram.expect(t, "🗜 Compacted the session: 50k → 12k tokens.")
+	telegram.expect(t, "🗜 Compacted the session from 50k tokens.")
 	if data, _ := os.ReadFile(filepath.Join(cfg.Space, "compacted")); string(data) != "s1\n" {
 		t.Fatalf("compacted %q", data)
 	}
@@ -770,6 +770,11 @@ func TestCompactCommand(t *testing.T) {
 	// agent goes on in the same session.
 	telegram.message(42, "back")
 	telegram.expect(t, "resume=s1 msg=back lines=1")
+
+	// fx's refusal reaches the user in its own words.
+	os.WriteFile(filepath.Join(cfg.Space, "nothing-to-compact"), nil, 0o644)
+	telegram.message(42, "/compact")
+	telegram.expect(t, "No context to compact.")
 }
 
 func TestCompactForApp(t *testing.T) {
@@ -813,14 +818,15 @@ func TestCompactForApp(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 	next(events.Compacting)
-	if e := next(events.Compacted); e.Before != 50_000 || e.Context != 12_000 {
+	if e := next(events.Compacted); e.Before != 50_000 || e.Context != 0 {
 		t.Fatalf("compacted: %+v", e)
 	}
 	journal, _ := events.Journal(c.Events.Dir, "s1")
 	if last := journal[len(journal)-1]; last.Type != events.Compacted {
 		t.Fatalf("the feed's last mark: %+v", last)
 	}
-	if s, _ := c.store.Session(context.Background(), "s1"); s.Context != 12_000 {
+	// Its size is known again after the next turn.
+	if s, _ := c.store.Session(context.Background(), "s1"); s.Context != 0 {
 		t.Fatalf("size after compacting: %d", s.Context)
 	}
 

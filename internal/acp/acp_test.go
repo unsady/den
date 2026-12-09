@@ -738,3 +738,43 @@ func TestSteerDroppedWhenServerExits(t *testing.T) {
 		}
 	})
 }
+
+func TestCompact(t *testing.T) {
+	c, f := newPair(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	go func() {
+		turn := f.expect("session/prompt")
+		if prompt := params(turn)["prompt"].([]any)[0].(map[string]any); prompt["text"] != "/compact" {
+			t.Errorf("prompt = %v", prompt)
+		}
+		f.reply(turn, map[string]any{"stopReason": "end_turn"})
+
+		// As fx answers a session with nothing to compact.
+		f.fail(f.expect("session/prompt"), InvalidRequest, "No context to compact.")
+		f.reply(f.expect("session/prompt"), map[string]any{"stopReason": "cancelled"})
+
+		// fx saved the compaction as den stopped waiting for it.
+		turn = f.expect("session/prompt")
+		cancel()
+		f.expect("session/cancel")
+		f.reply(turn, map[string]any{"stopReason": "end_turn"})
+	}()
+
+	within(t, func() {
+		if err := c.Compact(context.Background(), "s1"); err != nil {
+			t.Errorf("compact: %v", err)
+		}
+		var refused *Error
+		if err := c.Compact(context.Background(), "s1"); !errors.As(err, &refused) || refused.Message != "No context to compact." {
+			t.Errorf("nothing to compact: %v", err)
+		}
+		if err := c.Compact(context.Background(), "s1"); err == nil {
+			t.Error("a cancelled compaction counts as done")
+		}
+		if err := c.Compact(ctx, "s1"); err != nil {
+			t.Errorf("compacted as ctx ended: %v", err)
+		}
+	})
+}
