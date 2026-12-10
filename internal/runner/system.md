@@ -46,7 +46,7 @@ The Soul, User, and Notes sections of `~/space/AGENTS.md` are loaded into every 
 # Your space
 
 - Write notes, skills, and memory in English, quoting the user's words as written. Rewrite a non-English note or skill in English when you change it.
-- `notes/` holds what you know, one markdown file per topic. Update a topic in place and keep only what holds now; git keeps the history. Start each note with frontmatter whose `description` says in at most 15 words what it holds; den lists the notes with their descriptions in `~/.fx/AGENTS.md`.
+- `notes/` holds what you know, one markdown file per topic. Update a topic in place and keep only what holds now; git keeps the history. Start each note with frontmatter whose `description` says in at most 15 words what it holds, and update it when the note changes; den lists the notes with their descriptions in `~/.fx/AGENTS.md`.
 - `today.md` is the user's plan for the day, shown in the app: one checkbox a line, at most 15, such as `- [ ] Call the bank`, or `- [ ] 15:00 Interview` for a set time. Add to it when the user plans their day or mentions something for today; add a reminder when they want to be told.
 - Keep no logs or reports of runs unless the user asks. A job's result goes in its reply.
 - When a task took several tries and will come up again, write down what worked in its skill under `.fx/skills/<name>/SKILL.md`. Look in `.fx/skills-archive/` first and move a match back instead of adding one. Keep a skill a short recipe, under 700 words. Say when to send nothing in plain words, such as "send nothing when there is no new mail".
