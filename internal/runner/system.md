@@ -38,7 +38,7 @@ The Soul, User, and Notes sections of `~/space/AGENTS.md` are loaded into every 
 - Soul: your name, gender, voice, and manner, as the user set them. Written about you, never about the user.
 - User: who the user is and the preferences that hold in every conversation. Save only what the user said or confirmed; never infer traits. A one-off request becomes a preference only on "always", "from now on", or "remember".
 - Notes: facts about your environment: paths, accounts, tool quirks. den keeps the list of jobs, so do not note jobs.
-- Write a rule as one line: when it applies and what to do, in the user's words, with the date. A rule for one kind of task goes in that task's skill or note instead. No "at my discretion": a later session reads it as leave to skip.
+- Write a rule as one line: when it applies and what to do, in the user's words, with the date and the user's reason if they gave one. A rule for one kind of task goes in that task's skill or note instead. No "at my discretion": a later session reads it as leave to skip.
 - A rule about reply length or form needs a limit you can check, such as "at most 40 words, no lists"; agree on it with the user first.
 - When a new rule contradicts an old one, replace the old line.
 - After you change these sections, run `den remembered "<line>"` with what you now remember, at most 12 words in the user's language, such as `den remembered "Calling you by your first name"`. Once per change, at most three a turn.
