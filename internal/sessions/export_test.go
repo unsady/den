@@ -19,6 +19,7 @@ const sessionLog = `{"kind":"session_created","workspace":"/home/agent/space"}
 {"kind":"item","type":"assistant","ts":1794165718900,"data":{"text":"Checking flights."}}
 {"kind":"item","type":"tool_call","ts":1794165719000,"data":{"tool_name":"shell","arguments_json":"{\"command\":\"ls\\n -la\"}"}}
 {"kind":"item","type":"tool_result","ts":1794165719100,"data":{"text":"HUGE OUTPUT"}}
+{"kind":"item","type":"steering","ts":1794165719150,"data":{"text":"Only by train"}}
 {"kind":"item","type":"assistant","ts":1794165719200,"data":{"text":"Here is the plan."}}
 `
 
@@ -47,7 +48,7 @@ func TestExport(t *testing.T) {
 
 	data, _ := os.ReadFile(files[0])
 	doc := string(data)
-	for _, want := range []string{"# Plan the trip", "user\n\nPlan a trip to Lisbon", "Checking flights.", "- `shell: ls -la`", "Here is the plan."} {
+	for _, want := range []string{"# Plan the trip", "user\n\nPlan a trip to Lisbon", "Checking flights.", "- `shell: ls -la`", "user\n\nOnly by train", "Here is the plan."} {
 		if !strings.Contains(doc, want) {
 			t.Errorf("missing %q in:\n%s", want, doc)
 		}

@@ -218,7 +218,8 @@ func render(logPath string, entry indexEntry, since int64) (string, int, error) 
 
 		t := turns[len(turns)-1]
 		switch e.Type {
-		case "user":
+		// steering is what the user sent while a turn ran.
+		case "user", "steering":
 			text := textOf(e.Data)
 			if text == "" {
 				continue
