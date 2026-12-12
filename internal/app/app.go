@@ -98,13 +98,15 @@ type Server struct {
 	// runs are the lines of the den map runs going on, by the session that
 	// started them.
 	runs map[string]string
+	// dictations are the ones the apps are streaming, by id.
+	dictations map[string]*dictation
 }
 
 // keptResults is how many results and notices the server keeps.
 const keptResults = 50
 
 func New(cfg config.Config, chat Chat, ask Asker, drop Drop, hub *events.Hub) *Server {
-	return &Server{cfg: cfg, chat: chat, ask: ask, drop: drop, events: hub, runs: map[string]string{}}
+	return &Server{cfg: cfg, chat: chat, ask: ask, drop: drop, events: hub, runs: map[string]string{}, dictations: map[string]*dictation{}}
 }
 
 // Serve listens on addr until ctx ends.

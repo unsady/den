@@ -98,7 +98,14 @@ func Prepare(ctx context.Context, cfg config.Config) error {
 			return err
 		}
 	}
-	return removeOthers(path)
+	if err := removeOthers(path); err != nil {
+		return err
+	}
+	// The VAD model lets the apps' dictation be heard while the user speaks.
+	if info, err := os.Stat(VADPath(cfg)); err != nil || info.Size() != VAD.Size {
+		return download(ctx, VAD, VADPath(cfg))
+	}
+	return nil
 }
 
 func download(ctx context.Context, m Model, path string) error {

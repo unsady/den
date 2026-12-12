@@ -256,6 +256,12 @@ func TestServer(t *testing.T) {
 	if status, _ := call("POST", "/transcribe", token, ""); status != http.StatusBadRequest {
 		t.Fatalf("transcribe nothing: %d", status)
 	}
+	if status, body := call("POST", "/dictations", token, ""); status != http.StatusConflict || !strings.Contains(body, "no speech-to-text") {
+		t.Fatalf("dictation unset: %d %s", status, body)
+	}
+	if status, _ := call("POST", "/dictations/nope/audio", token, "xx"); status != http.StatusNotFound {
+		t.Fatalf("audio to no dictation: %d", status)
+	}
 
 	if status, body := call("PUT", "/effort", token, `{"effort":"high"}`); status != http.StatusOK || !strings.Contains(body, `"effort":"high"`) {
 		t.Fatalf("effort: %d %s", status, body)

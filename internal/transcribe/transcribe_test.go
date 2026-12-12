@@ -97,23 +97,32 @@ printf ' heard %s\n lang=%s model=%s\n' "$(cat "$1")" "$lang" "$model" > "$out"
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-// fakeModel adds a model whose file is weights to the catalog and serves it.
+// fakeModel adds a model whose file is weights to the catalog, puts a VAD
+// model in place of den's, and serves both.
 func fakeModel(t *testing.T, id string) {
 	t.Helper()
-	weights := "weights of " + id
-	sum := sha256.Sum256([]byte(weights))
-	m := Model{
-		ID: id, Repo: "test/" + id, Revision: "abc", File: id + ".gguf",
-		Size: int64(len(weights)), SHA256: hex.EncodeToString(sum[:]),
+	fake := func(id string) (Model, string) {
+		weights := "weights of " + id
+		sum := sha256.Sum256([]byte(weights))
+		return Model{
+			ID: id, Repo: "test/" + id, Revision: "abc", File: id + ".gguf",
+			Size: int64(len(weights)), SHA256: hex.EncodeToString(sum[:]),
+		}, weights
 	}
-	catalog := Catalog
+	m, weights := fake(id)
+	vad, vadWeights := fake("vad")
+
+	catalog, oldVAD := Catalog, VAD
 	Catalog = append(append([]Model(nil), Catalog...), m)
-	t.Cleanup(func() { Catalog = catalog })
+	VAD = vad
+	t.Cleanup(func() { Catalog, VAD = catalog, oldVAD })
 
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case "/test/" + id + "/resolve/abc/" + id + ".gguf":
 			_, _ = io.WriteString(w, weights)
+		case "/test/vad/resolve/abc/vad.gguf":
+			_, _ = io.WriteString(w, vadWeights)
 		case "/test/" + id + "/resolve/abc/corrupt":
 			_, _ = io.WriteString(w, "something else")
 		default:
@@ -146,6 +155,9 @@ func TestLocal(t *testing.T) {
 	}
 	if _, err := os.Stat(old); !os.IsNotExist(err) {
 		t.Fatalf("the replaced model is still there: %v", err)
+	}
+	if data, err := os.ReadFile(VADPath(cfg)); string(data) != "weights of vad" {
+		t.Fatalf("the VAD model: %q, %v", data, err)
 	}
 	text, err := Text(context.Background(), cfg, "voice.ogg", []byte("hello"))
 	if err != nil || text != "heard decoded hello lang=en model=weights of tiny" {
