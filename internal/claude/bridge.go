@@ -450,14 +450,22 @@ func (s *session) take(msgs []message, fps []string, key, system string) (turn, 
 // takeResults delivers the tool results to s, or says why they are not
 // its. The caller holds s.mu.
 func (s *session) takeResults(msgs []message, fps []string) string {
-	// fx sends the images that tools returned in a user message after
-	// the results; they go with the last result.
+	// After the results fx may send user messages: the images that tools
+	// returned, then the user's steering. They go with the last result,
+	// since claude waits for the results and takes no user turn.
 	end := len(msgs)
+	for end > 0 && msgs[end-1].Role == "user" {
+		end--
+	}
 	var images []image
-	if end > 1 && msgs[end-1].Role == "user" && msgs[end-2].Role == "tool" {
-		if images = msgs[end-1].images(); len(images) > 0 {
-			end--
+	var notes []string
+	for i, m := range msgs[end:] {
+		if i == 0 && len(m.images()) > 0 {
+			images = m.images()
+			continue
 		}
+		notes = append(notes, m.text())
+		images = append(images, m.images()...)
 	}
 	n := end
 	for n > 0 && msgs[n-1].Role == "tool" {
@@ -483,6 +491,7 @@ func (s *session) takeResults(msgs []message, fps []string) string {
 		r := toolResult{text: m.text()}
 		if n+i == end-1 {
 			r.images = images
+			r.text = strings.Join(append([]string{r.text}, notes...), "\n\n")
 		}
 		select {
 		case s.slot(m.ToolCallID) <- r:

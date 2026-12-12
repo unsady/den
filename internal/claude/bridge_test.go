@@ -507,6 +507,25 @@ func TestToolImageGoesWithItsResult(t *testing.T) {
 	}
 }
 
+func TestSteeringGoesWithTheResults(t *testing.T) {
+	h := setup(t, "tool")
+	question := user("what is alpha?")
+	_, body := h.ask(true, question)
+	first := parse(t, body)
+
+	// fx sends the user's steering after the results and the tool's images.
+	steer := user("<user_steering>\nalso beta\n</user_steering>")
+	_, body = h.ask(true, question, asked(first.calls), result("toolu_a", "PELICAN"), picture(`The tool "lookup" returned 1 image(s).`), steer)
+	if second := parse(t, body); !strings.Contains(second.text, "also beta") {
+		t.Errorf("second answer = %+v", second)
+	}
+
+	log := h.waitLog("mcp toolu_a image image/png")
+	if n := strings.Count(log, "start\n"); n != 1 {
+		t.Errorf("%d processes started, want 1:\n%s", n, log)
+	}
+}
+
 func TestParallelToolCalls(t *testing.T) {
 	h := setup(t, "parallel")
 	question := user("look up a and b")
