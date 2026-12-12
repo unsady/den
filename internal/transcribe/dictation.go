@@ -36,7 +36,7 @@ const (
 	// trailing is how much silence after the last speech counts as a pause:
 	// shorter, the user may only be drawing breath.
 	trailing = Rate / 2
-	// longest caps a dictation at ten minutes.
+	// longest caps a dictation at ten minutes: audio past it is dropped.
 	longest = 10 * 60 * Rate
 )
 
@@ -55,9 +55,6 @@ var VAD = Model{
 func VADPath(cfg config.Config) string {
 	return filepath.Join(cfg.State, "models", "vad", VAD.ID+".gguf")
 }
-
-// ErrTooLong means a dictation went past ten minutes.
-var ErrTooLong = errors.New("a dictation takes ten minutes at most")
 
 // Dictation transcribes audio as it comes: while the user speaks, each
 // piece up to a pause goes to the model, so the end leaves only the last
@@ -84,7 +81,9 @@ func Start(cfg config.Config) (*Dictation, error) {
 	if !Ready(cfg) {
 		return nil, ErrNotConfigured
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	// Each piece has Text's own deadline; the dictation lasts till Finish
+	// or Cancel.
+	ctx, cancel := context.WithCancel(context.Background())
 	d := &Dictation{cfg: cfg, ctx: ctx, cancel: cancel, wake: make(chan struct{}, 1), over: make(chan struct{})}
 	if cfg.TranscribeURL == "" {
 		go warm(ModelPath(cfg))
@@ -115,9 +114,9 @@ func (d *Dictation) Add(pcm []byte) error {
 	if len(pcm)%2 != 0 {
 		return errors.New("the audio holds half a sample: it must be 16-bit PCM")
 	}
-	if (len(d.pcm)+len(pcm))/2 > longest {
-		return ErrTooLong
-	}
+	// Audio past ten minutes is dropped: an app stops about then, and a
+	// little over is no reason to lose the rest.
+	pcm = pcm[:min(len(pcm), max(0, longest*2-len(d.pcm)))]
 	d.pcm = append(d.pcm, pcm...)
 	d.poke()
 	return nil
@@ -275,6 +274,7 @@ const vadScript = `set -eu
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 cat > "$tmp/voice.wav"
+: > "$tmp/speech"
 transcribe-cli -q --threads "$1" --model "$2" --output "$tmp/speech" "$tmp/voice.wav" >/dev/null
 cat "$tmp/speech"`
 

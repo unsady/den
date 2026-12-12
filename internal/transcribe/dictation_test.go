@@ -131,6 +131,32 @@ func TestDictationWithoutVAD(t *testing.T) {
 	}
 }
 
+func TestDictationCap(t *testing.T) {
+	fakeDictationTools(t)
+	fakeModel(t, "tiny")
+	cfg := config.Config{State: t.TempDir(), VoiceModel: "tiny"}
+	d, err := Start(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() {
+		d.Cancel()
+		<-d.over
+	}()
+
+	// A little past ten minutes is dropped, not refused.
+	for _, n := range []int{longest*2 - 2, 6} {
+		if err := d.Add(make([]byte, n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if len(d.pcm) != longest*2 {
+		t.Fatalf("kept %d bytes, want %d", len(d.pcm), longest*2)
+	}
+}
+
 func TestDictationNotConfigured(t *testing.T) {
 	if _, err := Start(config.Config{}); err != ErrNotConfigured {
 		t.Fatalf("Start: %v", err)
