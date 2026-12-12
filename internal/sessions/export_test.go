@@ -20,6 +20,7 @@ const sessionLog = `{"kind":"session_created","workspace":"/home/agent/space"}
 {"kind":"item","type":"tool_call","ts":1794165719000,"data":{"tool_name":"shell","arguments_json":"{\"command\":\"ls\\n -la\"}"}}
 {"kind":"item","type":"tool_result","ts":1794165719100,"data":{"text":"HUGE OUTPUT"}}
 {"kind":"item","type":"steering","ts":1794165719150,"data":{"text":"Only by train"}}
+{"kind":"item","type":"steering","ts":1794165719160,"data":{"text":"Resuming from unexpected session interruption."}}
 {"kind":"item","type":"assistant","ts":1794165719200,"data":{"text":"Here is the plan."}}
 `
 
@@ -52,6 +53,9 @@ func TestExport(t *testing.T) {
 		if !strings.Contains(doc, want) {
 			t.Errorf("missing %q in:\n%s", want, doc)
 		}
+	}
+	if strings.Contains(doc, "Resuming from") {
+		t.Error("fx's own steering must not be exported as the user's")
 	}
 	if strings.Contains(doc, "HUGE OUTPUT") {
 		t.Error("tool output must not be exported")
