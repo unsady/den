@@ -266,21 +266,17 @@ type toolResult struct {
 	images []image
 }
 
-// fingerprint identifies a message by what matters to the model.
+// fingerprint identifies a message by what matters to the model. A tool
+// call is known by its id, not its arguments: fx may send them back
+// rewritten, with fields it filled in.
 func fingerprint(m message) string {
-	calls := make([][3]string, len(m.ToolCalls))
+	calls := make([][2]string, len(m.ToolCalls))
 	for i, c := range m.ToolCalls {
-		// fx may send the arguments back spaced differently.
-		args := c.Function.Arguments
-		var compact bytes.Buffer
-		if json.Compact(&compact, []byte(args)) == nil {
-			args = compact.String()
-		}
-		calls[i] = [3]string{c.ID, c.Function.Name, args}
+		calls[i] = [2]string{c.ID, c.Function.Name}
 	}
 	data, _ := json.Marshal(struct {
 		Role, Content string
-		Calls         [][3]string
+		Calls         [][2]string
 		ID            string
 	}{m.Role, m.text(), calls, m.ToolCallID})
 	sum := sha256.Sum256(data)

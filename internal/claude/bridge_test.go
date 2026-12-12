@@ -192,6 +192,11 @@ func fake(scenario string) {
 			result(false, "Hello")
 		case "error":
 			result(true, "Not logged in · Please run /login")
+		case "refusal":
+			start()
+			text(0, "Sure, ")
+			end("refusal")
+			result(true, "API Error: safeguards flagged this session")
 		case "tool":
 			start()
 			use(0, "toolu_a", `{"key": `, `"alpha"}`)
@@ -474,6 +479,29 @@ func TestToolRoundTrip(t *testing.T) {
 	}
 }
 
+func TestRewrittenArguments(t *testing.T) {
+	h := setup(t, "tool")
+	question := user("what is alpha?")
+
+	_, body := h.ask(true, system("be brief"), question)
+	first := parse(t, body)
+	if len(first.calls) != 1 {
+		t.Fatalf("first answer = %+v", first)
+	}
+
+	// fx fills in fields the model left out before it sends the call back.
+	first.calls[0].Function.Arguments = `{"action":"run","key":"alpha"}`
+	_, body = h.ask(true, system("be brief"), question, asked(first.calls), result("toolu_a", "PELICAN"))
+	if second := parse(t, body); second.text != "Got: PELICAN" {
+		t.Errorf("second answer = %+v", second)
+	}
+
+	log := h.waitLog("mcp toolu_a PELICAN")
+	if n := strings.Count(log, "start\n"); n != 1 {
+		t.Errorf("%d processes started, want 1:\n%s", n, log)
+	}
+}
+
 // picture is a user message with text and an image, as fx sends one.
 func picture(text string) map[string]any {
 	return map[string]any{"role": "user", "content": []any{
@@ -581,6 +609,15 @@ func TestNotLoggedIn(t *testing.T) {
 		if status != http.StatusBadGateway || !strings.Contains(body, "Not logged in") {
 			t.Errorf("stream=%v: status %d: %s", stream, status, body)
 		}
+	}
+}
+
+func TestRefusal(t *testing.T) {
+	h := setup(t, "refusal")
+
+	_, body := h.ask(true, user("hi"))
+	if a := parse(t, body); a.text != "Sure, " || a.finish != "content_filter" {
+		t.Errorf("answer = %+v", a)
 	}
 }
 
