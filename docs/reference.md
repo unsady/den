@@ -9,7 +9,7 @@
 | `den setup` | Sets den up, or finishes a setup |
 | `den update` | Updates the `den` command and its image from the latest release, and recreates the container; notes, sessions, and secrets stay |
 | `den start`, `den stop`, `den restart` | The container |
-| `den status`, `den logs [-f]` | The container and the secrets den has; den's log |
+| `den status`, `den logs [-f]` | The container and the secrets den has; den's log, the last 30 MB, kept across updates and left out of backups |
 | `den config`, `set <name> <value>...`, `unset <name>` | Shows the settings, or changes some and restarts den: `memory`, `cpus`, `runtime`, or a variable of the environment, such as `DEN_VOICE_MODEL` |
 | `den login <provider>` | Adds a model provider or changes its key |
 | `den connect`, `den connect google`, `mail`, `codex`, `grok`, `claude`, `typesafe` | Gmail, Calendar, and Drive, a mailbox, a ChatGPT, Grok or Claude subscription, TypeSafe's Jev for `den map`; alone, a list to pick from |

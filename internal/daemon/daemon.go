@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -35,6 +36,7 @@ import (
 	"github.com/unsady/den/internal/google"
 	"github.com/unsady/den/internal/grok"
 	"github.com/unsady/den/internal/jobs"
+	"github.com/unsady/den/internal/logfile"
 	"github.com/unsady/den/internal/mail"
 	"github.com/unsady/den/internal/memory"
 	"github.com/unsady/den/internal/models"
@@ -122,6 +124,12 @@ func Serve(cfg config.Config) error {
 
 	if err := os.MkdirAll(cfg.State, 0o755); err != nil {
 		return err
+	}
+	// The container's own log ends with the container; den's file stays.
+	if w, err := logfile.Open(cfg.State); err != nil {
+		log.Printf("log file: %v", err)
+	} else {
+		log.SetOutput(io.MultiWriter(os.Stderr, w))
 	}
 	// The secrets are den's alone. The folder is made here, not in the
 	// image, because the state is a volume that hides what the image has.

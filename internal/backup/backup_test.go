@@ -107,6 +107,7 @@ func TestSnapshotAndUnpack(t *testing.T) {
 	write(t, filepath.Join(cfg.State, "jobs.json"), `[{"later": true}]`)
 	write(t, filepath.Join(cfg.State, "runs", "new.log"), "later")
 	write(t, filepath.Join(cfg.State, "models", "ggml.bin"), "newer model")
+	write(t, filepath.Join(cfg.State, "logs", "den.log"), "later log")
 	if err := Unpack(cfg, plain); err != nil {
 		t.Fatal(err)
 	}
@@ -122,6 +123,9 @@ func TestSnapshotAndUnpack(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(cfg.State, "models", "ggml.bin")); got != "newer model" {
 		t.Errorf("the model was replaced: %q", got)
+	}
+	if got := read(t, filepath.Join(cfg.State, "logs", "den.log")); got != "later log" {
+		t.Errorf("the log was replaced: %q", got)
 	}
 	if got := read(t, filepath.Join(cfg.State, "claude", claude.Version, "claude")); got != "binary" {
 		t.Errorf("claude's binary %q", got)

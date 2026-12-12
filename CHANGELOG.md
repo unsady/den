@@ -18,6 +18,7 @@ release notes.
 - Lightpanda 1.0.7: the web skill lays out pages built with Tailwind 4 and other sites that lean on CSS variables and range media queries as a browser does, with less CPU.
 - den's commands stop with an error when `~/.config/den/config.json` is missing or unreadable, rather than starting a new den with an empty home; only `den setup` and `den help` run without it.
 - With a Claude Pro or Max subscription, den runs Claude Code 2.1.340, which it downloads at its next start.
+- den keeps its log in its state, up to 30 MB, so `den logs` shows what happened before the last `den update` or restart; backups leave it out. The Claude bridge also logs when your message reaches it during a tool call.
 
 ### Added
 

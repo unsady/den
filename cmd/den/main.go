@@ -90,6 +90,7 @@ Usage:
                                 the pin of den's certificate, or forget them all
                                 (root only)
   den backup [ls]               Back up den's state now, or list the backups (root only)
+  den logs [-f]                 den's log, which outlives the container (root only)
   den serve                     Run the daemon: scheduler, notifications, and chat
   den init                      Create the agent's space if it is missing
 
@@ -174,6 +175,8 @@ func run(args []string) error {
 		return backupCommand(cfg, args[1:])
 	case "serve":
 		return daemon.Serve(cfg)
+	case "logs":
+		return logsCommand(cfg, args[1:])
 	case "init":
 		return seed.Init(cfg)
 	case "help", "-h", "--help":
