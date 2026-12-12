@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"sync"
 )
 
@@ -29,6 +30,8 @@ type Writer struct {
 	size int64
 	max  int64
 	f    *os.File
+	// crash says that the runtime writes a crash to the current file.
+	crash bool
 }
 
 // Open opens the log in the state folder.
@@ -55,7 +58,19 @@ func (w *Writer) reopen() error {
 		return err
 	}
 	w.f, w.size = f, info.Size()
+	if w.crash {
+		return debug.SetCrashOutput(f, debug.CrashOptions{})
+	}
 	return nil
+}
+
+// CatchCrashes has the runtime write a crash, such as a panic, to the log,
+// which the process cannot do itself.
+func (w *Writer) CatchCrashes() error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.crash = true
+	return debug.SetCrashOutput(w.f, debug.CrashOptions{})
 }
 
 func (w *Writer) Write(p []byte) (int, error) {

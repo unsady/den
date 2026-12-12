@@ -115,6 +115,24 @@ type daemon struct {
 const DrainTime = 5 * time.Minute
 
 func Serve(cfg config.Config) error {
+	// The container's own log ends with the container; den's file stays,
+	// with why den stopped or crashed.
+	if w, err := logfile.Open(cfg.State); err != nil {
+		log.Printf("log file: %v", err)
+	} else {
+		log.SetOutput(io.MultiWriter(os.Stderr, w))
+		if err := w.CatchCrashes(); err != nil {
+			log.Printf("log file: %v", err)
+		}
+	}
+	err := serve(cfg)
+	if err != nil {
+		log.Printf("den stopped: %v", err)
+	}
+	return err
+}
+
+func serve(cfg config.Config) error {
 	// A signal stops new work; ctx ends once what runs ended, or after
 	// DrainTime, and stops the rest.
 	signaled, unsignal := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
@@ -124,12 +142,6 @@ func Serve(cfg config.Config) error {
 
 	if err := os.MkdirAll(cfg.State, 0o755); err != nil {
 		return err
-	}
-	// The container's own log ends with the container; den's file stays.
-	if w, err := logfile.Open(cfg.State); err != nil {
-		log.Printf("log file: %v", err)
-	} else {
-		log.SetOutput(io.MultiWriter(os.Stderr, w))
 	}
 	// The secrets are den's alone. The folder is made here, not in the
 	// image, because the state is a volume that hides what the image has.

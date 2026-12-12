@@ -220,6 +220,10 @@ func hostRun(args []string) error {
 	case "config":
 		return hostConfigCommand(c, args[1:])
 	case "logs":
+		// A container that stopped still has the log of its last run.
+		if !running(c) {
+			return c.run(append([]string{"logs"}, append(args[1:], c.Name)...)...)
+		}
 		return inside(c, "", args...)
 	case "fx":
 		return agentExec(c, append([]string{"fx"}, args[1:]...)...)
