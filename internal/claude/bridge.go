@@ -491,7 +491,9 @@ func (s *session) takeResults(msgs []message, fps []string) string {
 		r := toolResult{text: m.text()}
 		if n+i == end-1 {
 			r.images = images
-			r.text = strings.Join(append([]string{r.text}, notes...), "\n\n")
+			for _, note := range notes {
+				r.text += "\n\n" + steeringLabel + note
+			}
 		}
 		select {
 		case s.slot(m.ToolCallID) <- r:
@@ -501,6 +503,10 @@ func (s *session) takeResults(msgs []message, fps []string) string {
 	s.claim(fps)
 	return ""
 }
+
+// steeringLabel tells claude that a message joined to a tool's result is
+// the user's, not the tool's output.
+const steeringLabel = "The user wrote while the tool ran; this is not the tool's output:\n"
 
 // claim marks s as answering a request that has fps. The caller holds s.mu.
 func (s *session) claim(fps []string) {
