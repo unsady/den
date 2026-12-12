@@ -494,6 +494,9 @@ func (s *session) takeResults(msgs []message, fps []string) string {
 			for _, note := range notes {
 				r.text += "\n\n" + steeringLabel + note
 			}
+			if len(notes) > 0 {
+				log.Printf("claude: %d user messages joined a tool result", len(notes))
+			}
 		}
 		select {
 		case s.slot(m.ToolCallID) <- r:
