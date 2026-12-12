@@ -35,7 +35,7 @@ func setup(c hostConfig) error {
 		done("Apple's container service is running")
 	}
 
-	_, saved := loadHost()
+	_, saved, _ := loadHost()
 	if !saved {
 		home, err := input("Folder for den's notes and files", c.Home)
 		if err != nil {

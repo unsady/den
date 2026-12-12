@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -132,7 +133,10 @@ func configPath() string {
 	return filepath.Join(home, ".config", "den", "config.json")
 }
 
-func loadHost() (hostConfig, bool) {
+// loadHost reads the host's settings over the defaults, and reports
+// whether there were any: without them, only setup may run, since any
+// other command would make a new, empty den.
+func loadHost() (hostConfig, bool, error) {
 	home, _ := os.UserHomeDir()
 	c := hostConfig{
 		Name:   "den",
@@ -144,11 +148,16 @@ func loadHost() (hostConfig, bool) {
 		Env:    map[string]string{"TZ": localZone()},
 	}
 	data, err := os.ReadFile(configPath())
-	if err != nil {
-		return c, false
+	if errors.Is(err, fs.ErrNotExist) {
+		return c, false, nil
 	}
-	json.Unmarshal(data, &c)
-	return c, true
+	if err != nil {
+		return c, false, err
+	}
+	if err := json.Unmarshal(data, &c); err != nil {
+		return c, false, fmt.Errorf("%s: %w", configPath(), err)
+	}
+	return c, true, nil
 }
 
 func (c hostConfig) save() error {
@@ -172,10 +181,16 @@ func localZone() string {
 }
 
 func hostRun(args []string) error {
-	c, _ := loadHost()
+	c, saved, err := loadHost()
+	if err != nil {
+		return err
+	}
 	if len(args) == 0 {
 		fmt.Print(hostUsage)
 		return nil
+	}
+	if !saved && args[0] != "setup" && args[0] != "help" && args[0] != "-h" && args[0] != "--help" {
+		return fmt.Errorf("%s is missing: run den setup, or put the file back", configPath())
 	}
 	// setup says how to install a missing tool; the rest need one.
 	if _, err := exec.LookPath(string(c.engine())); err != nil && args[0] != "setup" && args[0] != "help" {
