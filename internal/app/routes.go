@@ -68,6 +68,10 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /messages", s.sendMessage)
 	handle("POST /stop", s.stop)
 	handle("POST /transcribe", s.transcribe)
+	handle("POST /dictations", s.startDictation)
+	handle("POST /dictations/{id}/audio", s.addDictation)
+	handle("POST /dictations/{id}/end", s.endDictation)
+	handle("DELETE /dictations/{id}", s.cancelDictation)
 
 	handle("GET /jobs", s.listJobs)
 	handle("GET /memory", s.readMemory)
