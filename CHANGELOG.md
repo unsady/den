@@ -27,6 +27,11 @@ release notes.
 
 - The agent can read a Postgres database: `den db add` keeps the connection string from the agent, which runs read-only queries through den. A database behind a server goes through SSH with a key den makes, limited to the database's port. `--database` opens another database of the same server, and `den db host` follows a new address.
 
+### Fixed
+
+- A message you send while a Claude Pro/Max turn runs a tool reaches the same Claude conversation; before, den started a new one and retold it the chat as text, losing its thinking and the cache.
+- Messages you send while the agent works are kept in `archive/` and read by the nightly reflection; before, only the messages that started a turn were.
+
 ## v0.19.0
 
 ### Added

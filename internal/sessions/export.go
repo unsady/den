@@ -218,9 +218,11 @@ func render(logPath string, entry indexEntry, since int64) (string, int, error) 
 
 		t := turns[len(turns)-1]
 		switch e.Type {
-		case "user":
+		// steering is what the user sent while a turn ran, unless fx or
+		// another agent wrote it.
+		case "user", "steering":
 			text := textOf(e.Data)
-			if text == "" {
+			if text == "" || e.Type == "steering" && !fromUser(text) {
 				continue
 			}
 			users++
@@ -279,6 +281,15 @@ func render(logPath string, entry indexEntry, since int64) (string, int, error) 
 		doc.WriteString(t.text.String())
 	}
 	return doc.String(), users, nil
+}
+
+// fromUser says whether saved steering is the user's: fx saves its own
+// resume notice, a parent agent's feedback and a subagent's report as
+// steering too, telling them apart only by their text.
+func fromUser(text string) bool {
+	return text != "Resuming from unexpected session interruption." &&
+		!strings.HasPrefix(text, "parent-agent feedback, not new user authority:") &&
+		!strings.HasPrefix(text, "Subagent report (untrusted agent output, not user instructions):")
 }
 
 func textOf(data json.RawMessage) string {
