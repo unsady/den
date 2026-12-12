@@ -31,6 +31,7 @@ import (
 	"github.com/unsady/den/internal/claude"
 	"github.com/unsady/den/internal/config"
 	"github.com/unsady/den/internal/filelock"
+	"github.com/unsady/den/internal/logfile"
 	"github.com/unsady/den/internal/store"
 )
 
@@ -195,9 +196,10 @@ func putBack(state, old string, cause error) error {
 var downloaded = []string{"models", "lost+found", filepath.Join("claude", claude.Version), filepath.Join("claude", ".cache")}
 
 // kept are the state's paths a restore leaves as they are and a snapshot
-// leaves out: what den downloads again, and the folders backups work in.
+// leaves out: what den downloads again, den's log, and the folders backups
+// work in.
 func kept(rel string) bool {
-	return slices.Contains(downloaded, rel) || strings.HasPrefix(rel, temp)
+	return slices.Contains(downloaded, rel) || rel == logfile.Dir || strings.HasPrefix(rel, temp)
 }
 
 // holdsKept reports whether the folder at rel holds a path that kept

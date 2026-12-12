@@ -37,7 +37,7 @@ Usage:
                                 container; data stays
   den start | stop | restart
   den status                    The container, and which secrets den has
-  den logs [-f]                 den's log
+  den logs [-f]                 den's log, kept across updates
   den config [set <name> <value>... | unset <name>]
                                 Show the settings, or change some, such as memory or
                                 DEN_VOICE_MODEL, and restart den
@@ -220,7 +220,11 @@ func hostRun(args []string) error {
 	case "config":
 		return hostConfigCommand(c, args[1:])
 	case "logs":
-		return c.run(append([]string{"logs"}, append(args[1:], c.Name)...)...)
+		// A container that stopped still has the log of its last run.
+		if !running(c) {
+			return c.run(append([]string{"logs"}, append(args[1:], c.Name)...)...)
+		}
+		return inside(c, "", args...)
 	case "fx":
 		return agentExec(c, append([]string{"fx"}, args[1:]...)...)
 	case "shell":

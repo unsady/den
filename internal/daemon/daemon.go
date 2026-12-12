@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/http"
@@ -35,6 +36,7 @@ import (
 	"github.com/unsady/den/internal/google"
 	"github.com/unsady/den/internal/grok"
 	"github.com/unsady/den/internal/jobs"
+	"github.com/unsady/den/internal/logfile"
 	"github.com/unsady/den/internal/mail"
 	"github.com/unsady/den/internal/memory"
 	"github.com/unsady/den/internal/models"
@@ -113,6 +115,24 @@ type daemon struct {
 const DrainTime = 5 * time.Minute
 
 func Serve(cfg config.Config) error {
+	// The container's own log ends with the container; den's file stays,
+	// with why den stopped or crashed.
+	if w, err := logfile.Open(cfg.State); err != nil {
+		log.Printf("log file: %v", err)
+	} else {
+		log.SetOutput(io.MultiWriter(os.Stderr, w))
+		if err := w.CatchCrashes(); err != nil {
+			log.Printf("log file: %v", err)
+		}
+	}
+	err := serve(cfg)
+	if err != nil {
+		log.Printf("den stopped: %v", err)
+	}
+	return err
+}
+
+func serve(cfg config.Config) error {
 	// A signal stops new work; ctx ends once what runs ended, or after
 	// DrainTime, and stops the rest.
 	signaled, unsignal := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
