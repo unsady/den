@@ -16,6 +16,7 @@ release notes.
 
 - den's container joins a network of its own, so the agent can no longer reach your other containers, such as a development database without a password. It takes effect at the next `den update` or `den restart`.
 - Lightpanda 1.0.7: the web skill lays out pages built with Tailwind 4 and other sites that lean on CSS variables and range media queries as a browser does, with less CPU.
+- den's commands stop with an error when `~/.config/den/config.json` is missing or unreadable, rather than starting a new den with an empty home; only `den setup` and `den help` run without it.
 - With a Claude Pro or Max subscription, den runs Claude Code 2.1.340, which it downloads at its next start.
 
 ### Added
