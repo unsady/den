@@ -87,9 +87,7 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 			return
 		}
 		if !ok {
-			if s.resumed {
-				log.Printf("claude: resumed process stopped: %s", s.exit)
-			}
+			log.Printf("claude: %s stopped: %s", s.kind(), s.exit)
 			rep.fail("claude stopped: " + s.exit)
 			return
 		}
@@ -131,9 +129,7 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 			}
 		case "result":
 			if ev.IsError {
-				if s.resumed {
-					log.Printf("claude: resumed process failed: %s", clip(ev.Result))
-				}
+				log.Printf("claude: %s failed: %s", s.kind(), clip(ev.Result))
 				rep.fail(ev.Result)
 				s.stop()
 				c.drop(s)
@@ -164,6 +160,14 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 			return
 		}
 	}
+}
+
+// kind names s in the log.
+func (s *session) kind() string {
+	if s.resumed {
+		return "resumed " + s.model + " process"
+	}
+	return s.model + " process"
 }
 
 // reply is the assistant message fx gets, sent as it grows when fx asked
