@@ -192,6 +192,11 @@ func fake(scenario string) {
 			result(false, "Hello")
 		case "error":
 			result(true, "Not logged in · Please run /login")
+		case "refusal":
+			start()
+			text(0, "Sure, ")
+			end("refusal")
+			result(true, "API Error: safeguards flagged this session")
 		case "tool":
 			start()
 			use(0, "toolu_a", `{"key": `, `"alpha"}`)
@@ -604,6 +609,15 @@ func TestNotLoggedIn(t *testing.T) {
 		if status != http.StatusBadGateway || !strings.Contains(body, "Not logged in") {
 			t.Errorf("stream=%v: status %d: %s", stream, status, body)
 		}
+	}
+}
+
+func TestRefusal(t *testing.T) {
+	h := setup(t, "refusal")
+
+	_, body := h.ask(true, user("hi"))
+	if a := parse(t, body); a.text != "Sure, " || a.finish != "content_filter" {
+		t.Errorf("answer = %+v", a)
 	}
 }
 

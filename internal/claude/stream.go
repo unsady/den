@@ -128,6 +128,15 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 				}
 			}
 		case "result":
+			if stop == "refusal" {
+				// The safety classifier stopped claude: fx knows this
+				// finish and says so, where an error would be nameless.
+				log.Printf("claude: %s refused: %s", s.kind(), clip(ev.Result))
+				rep.finish("content_filter", used)
+				s.stop()
+				c.drop(s)
+				return
+			}
 			if ev.IsError {
 				log.Printf("claude: %s failed: %s", s.kind(), clip(ev.Result))
 				rep.fail(ev.Result)
