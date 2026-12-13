@@ -75,7 +75,7 @@ type Section struct {
 }
 
 // limits are the memory sections' limits in words, as den's rules set them.
-var limits = map[string]int{"Soul": 130, "User": 250, "Notes": 400}
+var limits = map[string]int{"Soul": 130, "User": 400, "Notes": 400}
 
 // Skill is one of the agent's own skills.
 type Skill struct {
@@ -177,8 +177,7 @@ func Findings(s Space) []string {
 	var found []string
 	for _, sec := range s.Sections {
 		if sec.Words > sec.Limit {
-			found = append(found, fmt.Sprintf("The %s section of AGENTS.md has %d words, over its %d: merge or delete stale lines down to about %d.",
-				sec.Name, sec.Words, sec.Limit, sec.Limit*85/100))
+			found = append(found, fmt.Sprintf("The %s section of AGENTS.md has %d words, over its %d.", sec.Name, sec.Words, sec.Limit))
 		}
 	}
 	switch {

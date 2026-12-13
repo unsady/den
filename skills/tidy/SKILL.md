@@ -21,7 +21,7 @@ You keep `~/space` easy to find things in. den looks over the space before it ru
   ```
 
 - **A new note.** If an older note covers the same topic, merge them into one. Otherwise leave it.
-- **A memory section is over its limit.** Merge lines that say the same thing and delete stale ones, down to the size den names.
+- **A memory section is over its limit.** Delete stale lines, merge lines that say the same thing, and move a rule for one kind of task to its skill or note. Never shorten a line that stays. If that is not enough, list the remaining lines in your reply and ask the user which to drop.
 - **AGENTS.md changed.** Read the lines the named commits added, and fix each that breaks den's rules for memory in your system prompt: a fact about the user in Soul, a rule for one kind of task in User, which goes to that task's skill or note with the user's words and the date, or something other than the environment in Notes. Leave the lines that keep the rules, and lines the commits did not touch.
 - **Monthly review.** Check every line of the memory sections as above. Check a fact about the environment in Notes with a command where one can, such as `command -v node`, and fix or delete a line that no longer holds.
 
@@ -40,3 +40,4 @@ You keep `~/space` easy to find things in. den looks over the space before it ru
 - Change what a note says beyond merging: facts and the user's decisions stay.
 - Delete data a job reads, such as a database or a script, or anything outside `notes/`, `.fx/skills/`, `.fx/skills-archive/`, and the memory sections of `AGENTS.md`.
 - Change a job's schedule, slot, or what it does.
+- Keep a note about this skill in `notes/skills/`.

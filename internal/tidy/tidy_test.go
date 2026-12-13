@@ -22,7 +22,7 @@ func TestFindingsLeaveWhatIsCloseToTheRules(t *testing.T) {
 			{Use: skills.Use{Name: "old-but-named", Days: 90, Jobs: []string{"news-daily"}}, Words: 300},
 		},
 		Notes:    []seed.Note{{Path: "notes/trips.md", Description: strings.Repeat("word ", describeMax)}},
-		Sections: []Section{{Name: "User", Words: 250, Limit: 250}},
+		Sections: []Section{{Name: "User", Words: 400, Limit: 400}},
 		Jobs:     []jobs.Job{{Name: "news-daily", Prompt: "Use the news skill. Send nothing when there is no news."}},
 	}
 	if found := Findings(s); len(found) != 0 {
@@ -47,7 +47,7 @@ func TestFindings(t *testing.T) {
 	}
 	found := strings.Join(Findings(s), "\n")
 	for _, want := range []string{
-		"Soul section of AGENTS.md has 131 words, over its 130: merge or delete stale lines down to about 110.",
+		"Soul section of AGENTS.md has 131 words, over its 130.",
 		"`git show a1b2c3d e4f5a6b -- AGENTS.md`",
 		"Skill trip-planning has 901 words: rewrite it to under 700.",
 		"Skill trip-planning names den's way to send nothing",
@@ -120,7 +120,7 @@ func TestRead(t *testing.T) {
 	if len(s.Skills) != 1 || !s.Skills[0].Quiet || s.Skills[0].Words != 11 {
 		t.Errorf("wrong skills: %+v", s.Skills)
 	}
-	if !slices.Contains(s.Sections, Section{Name: "User", Words: 2, Limit: 250}) {
+	if !slices.Contains(s.Sections, Section{Name: "User", Words: 2, Limit: 400}) {
 		t.Errorf("wrong sections: %+v", s.Sections)
 	}
 }
