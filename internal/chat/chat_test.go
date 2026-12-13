@@ -1285,7 +1285,7 @@ func TestAnswerFailure(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 
-	got = answer(runner.Reply{Error: "SubscriptionNativeImageUnavailable", Stderr: "[notice] x"}, true)
+	got = answer(runner.Reply{Error: "acp: server error -32603: SubscriptionNativeImageUnavailable", Code: "SubscriptionNativeImageUnavailable", Stderr: "[notice] x"}, true)
 	if got != fxErrors["SubscriptionNativeImageUnavailable"] {
 		t.Errorf("an image the model cannot see: got %q", got)
 	}

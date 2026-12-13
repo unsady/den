@@ -631,6 +631,7 @@ func (c *Chat) measure(session string, started time.Time) {
 // fxErrors say the errors fx names that the user can act on.
 var fxErrors = map[string]string{
 	"SubscriptionNativeImageUnavailable": "This model cannot see images. Pick another with /model and send the image again.",
+	"ContentFiltered":                    "The model's safety filter stopped this reply. Change the request and send it again.",
 }
 
 // spoken drops the Silent that ends reply and says whether anything is left
@@ -653,7 +654,7 @@ func spoken(reply *runner.Reply) bool {
 
 // answer is what the user sees of reply: its text, or why fx failed.
 func answer(reply runner.Reply, resumed bool) string {
-	if text, ok := fxErrors[reply.Error]; ok {
+	if text, ok := fxErrors[reply.Code]; ok {
 		return text
 	}
 	switch {

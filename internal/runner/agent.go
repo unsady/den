@@ -199,6 +199,9 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 		reply.Error = fmt.Sprintf("fx ran out of memory: the kernel stopped it, and the container has %s", proc.MemoryLimit())
 	case err != nil:
 		reply.Error = err.Error()
+		if e := (*acp.Error)(nil); errors.As(err, &e) {
+			reply.Code = e.Message
+		}
 	case res.StopReason == "refused":
 		// fx puts why the model's provider refused in the reply's text.
 		reply.Error = reply.Output

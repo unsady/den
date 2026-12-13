@@ -138,7 +138,9 @@ type Reply struct {
 	SessionID string
 	Output    string
 	Error     string
-	Stderr    string
+	// Code is the name fx gave its error, such as ContentFiltered.
+	Code   string
+	Stderr string
 	// Input and Output tokens are what fx reported, 0 when it reported none.
 	InputTokens  int64
 	OutputTokens int64
