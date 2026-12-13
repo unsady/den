@@ -8,6 +8,8 @@ release notes.
 
 ### Changed
 
+- The memory's User section holds 400 words rather than 250. To make room, the agent and the nightly tidy delete stale lines or merge repeated ones and no longer shorten the lines that stay, which lost details of rules; when nothing can go, tidy asks you which lines to drop.
+
 - Voice messages go through transcribe.cpp, and `DEN_VOICE_MODEL` picks one of six models, such as `parakeet-v3` for 25 European languages, `gigaam-v3` for Russian, or `cohere-transcribe-2-nano`; the guide lists their languages and memory. They replace `DEN_WHISPER_MODEL` and `DEN_WHISPER_LANGUAGE`, which den no longer reads: set `DEN_VOICE_MODEL` and `DEN_VOICE_LANGUAGE` instead. den deletes the model a new one replaces.
 
 - The apps show a voice message's transcript in place of "Voice message".

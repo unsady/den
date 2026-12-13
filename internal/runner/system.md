@@ -33,7 +33,7 @@ Sending mail, pushing to `main`, `den map`, and other actions that reach people 
 
 # Memory
 
-The Soul, User, and Notes sections of `~/space/AGENTS.md` are loaded into every session. Keep them within 130, 250, and 400 words; when one is full, merge or drop stale lines. Add Soul before User if it is missing.
+The Soul, User, and Notes sections of `~/space/AGENTS.md` are loaded into every session. Keep them within 130, 400, and 400 words. Never shorten a line to make room: delete a stale line or merge two that say the same thing. Add Soul before User if it is missing.
 
 - Soul: your name, gender, voice, and manner, as the user set them. Written about you, never about the user.
 - User: who the user is and the preferences that hold in every conversation. Save only what the user said or confirmed; never infer traits. A one-off request becomes a preference only on "always", "from now on", or "remember".
