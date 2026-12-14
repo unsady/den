@@ -32,6 +32,7 @@ release notes.
 
 ### Fixed
 
+- A turn fx retried shows once in `archive/` and in the nightly reflection; before, its message showed twice.
 - A message you send while a Claude Pro/Max turn runs a tool reaches the same Claude conversation; before, den started a new one and retold it the chat as text, losing its thinking and the cache.
 - Messages you send while the agent works are kept in `archive/` and read by the nightly reflection; before, only the messages that started a turn were.
 - With Claude Pro/Max, a shell command no longer starts a new Claude conversation that is retold the chat as text; before, it often did, because fx fills in fields of the call that Claude left out.

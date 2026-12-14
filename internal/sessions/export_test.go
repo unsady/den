@@ -118,3 +118,23 @@ func write(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 }
+
+func TestRenderDropsSupersededTurns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "log.jsonl")
+	write(t, path, `{"kind":"turn_started","turn":1}
+{"kind":"item","turn":1,"type":"user","ts":1794165718796,"data":{"text":"Use the tidy skill."}}
+{"kind":"item","turn":1,"type":"superseded","data":{}}
+{"kind":"turn_interrupted","turn":1,"reason":"failed"}
+{"kind":"turn_started","turn":2}
+{"kind":"item","turn":2,"type":"user","ts":1794165718800,"data":{"text":"Use the tidy skill."}}
+{"kind":"item","turn":2,"type":"assistant","ts":1794165718900,"data":{"text":"Done."}}
+`)
+
+	doc, users, err := render(path, indexEntry{ID: "abc", Title: "Tidy"}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if users != 1 || strings.Count(doc, "Use the tidy skill.") != 1 {
+		t.Errorf("a superseded turn must be left out, got %d users:\n%s", users, doc)
+	}
+}
