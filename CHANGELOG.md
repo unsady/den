@@ -6,6 +6,8 @@ release notes.
 
 ## Unreleased
 
+## v0.20.0
+
 ### Changed
 
 - The memory's User section holds 400 words rather than 250, and only the nightly tidy keeps the memory within its limits: the agent no longer trims it mid-chat. tidy deletes stale lines or merges repeated ones and no longer shortens the lines that stay, which lost details of rules; when nothing can go, it asks you which lines to drop.
