@@ -344,7 +344,22 @@ func TestSteerAfterAnswer(t *testing.T) {
 	})
 	telegram.update(42, map[string]any{"text": "and this"})
 	telegram.expect(t, "First answer.")
-	telegram.expect(t, "resume=none msg=answer lines=1 steered=and this")
+	// The progress ticker may show the step before the reply comes.
+	want := "resume=none msg=answer lines=1 steered=and this"
+	for {
+		select {
+		case got := <-telegram.sent:
+			if strings.HasPrefix(got, "Working…") {
+				continue
+			}
+			if got != want {
+				t.Fatalf("sent %q, want %q", got, want)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("nothing sent, want %q", want)
+		}
+		return
+	}
 }
 
 // TestSteerOwnTurn passes a message into a turn on an agent of its own, such

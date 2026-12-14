@@ -47,6 +47,7 @@ type event struct {
 	Kind      string          `json:"kind"`
 	Type      string          `json:"type"`
 	TS        int64           `json:"ts"`
+	Turn      int             `json:"turn"`
 	Workspace string          `json:"workspace"`
 	Data      json.RawMessage `json:"data"`
 }
@@ -202,6 +203,10 @@ func render(logPath string, entry indexEntry, since int64) (string, int, error) 
 	users := 0
 	replying := false
 
+	var events []event
+	// fx closes a failed turn as superseded and writes it afresh in the
+	// next one, so its items would show twice.
+	superseded := map[int]bool{}
 	scanner := bufio.NewScanner(f)
 	scanner.Buffer(make([]byte, 1<<20), 64<<20)
 	for scanner.Scan() {
@@ -209,10 +214,20 @@ func render(logPath string, entry indexEntry, since int64) (string, int, error) 
 		if json.Unmarshal(scanner.Bytes(), &e) != nil {
 			continue
 		}
+		if e.Kind == "item" && e.Type == "superseded" {
+			superseded[e.Turn] = true
+		}
+		events = append(events, e)
+	}
+	if err := scanner.Err(); err != nil {
+		return "", 0, err
+	}
+
+	for _, e := range events {
 		if e.Kind == "session_created" && workspace == "" {
 			workspace = e.Workspace
 		}
-		if e.Kind != "item" {
+		if e.Kind != "item" || superseded[e.Turn] {
 			continue
 		}
 
@@ -249,9 +264,6 @@ func render(logPath string, entry indexEntry, since int64) (string, int, error) 
 			}
 			fmt.Fprintf(&t.text, "- `%s`\n\n", toolLine(e.Data))
 		}
-	}
-	if err := scanner.Err(); err != nil {
-		return "", users, err
 	}
 	if users == 0 {
 		return "", 0, nil
