@@ -26,7 +26,7 @@ You learn from past sessions here. den gives you the conversations since the las
    git add -- <paths> && git commit -m "reflect: <what changed>"
    ```
 
-5. Reply with one to three short lines on what changed, such as "User: prefers short answers. Skill trip-planning: check visa rules first." Write them in the language the user writes to you in, since the reply goes to them. If nothing changed, send nothing.
+5. Reply with one to three short lines on what you changed, such as "Remembered that you like short answers. Skill trip-planning: check visa rules first." The reply goes to the user as it is: speak to them as "you", and leave out your reasoning and what you left unchanged. Write in the language the user writes to you in. If nothing changed, send nothing.
 
 ## Where a lesson goes
 

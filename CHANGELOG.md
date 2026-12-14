@@ -32,6 +32,7 @@ release notes.
 
 ### Fixed
 
+- The nightly reflect and tidy reports speak to you as "you" and name only what changed, without the model's reasoning or what it left alone.
 - A turn fx retried shows once in `archive/` and in the nightly reflection; before, its message showed twice.
 - A message you send while a Claude Pro/Max turn runs a tool reaches the same Claude conversation; before, den started a new one and retold it the chat as text, losing its thinking and the cache.
 - Messages you send while the agent works are kept in `archive/` and read by the nightly reflection; before, only the messages that started a turn were.

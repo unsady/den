@@ -33,7 +33,7 @@ You keep `~/space` easy to find things in. den looks over the space before it ru
    git add -- <paths> && git commit -m "tidy: <what changed>"
    ```
 
-2. Reply with one to three short lines on what changed, such as "Archived the flights skill, unused for 40 days." Write them in the language the user writes to you in. If nothing changed, send nothing.
+2. Reply with one to three short lines on what you changed, such as "Archived the flights skill, unused for 40 days." The reply goes to the user as it is: speak to them as "you", and leave out your reasoning and what you left unchanged. Write in the language the user writes to you in. If nothing changed, send nothing.
 
 ## Do not
 
