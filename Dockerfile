@@ -33,9 +33,9 @@ RUN git init -q /src && cd /src && \
 FROM debian:trixie-slim AS downloads
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && \
     rm -rf /var/lib/apt/lists/*
-ARG LIGHTPANDA_VERSION=1.0.7
-ARG LIGHTPANDA_SHA256_AARCH64=ab128c4ee3e4892781be117f0c1efe7ba00b71922fd12e507568ab4f48610511
-ARG LIGHTPANDA_SHA256_X86_64=955491863b0eec8c92a2093697205d331a8944174965ba3f772c67492e3a4d16
+ARG LIGHTPANDA_VERSION=1.0.9
+ARG LIGHTPANDA_SHA256_AARCH64=af6c0a208abc64420b9d328e7eda5cf5da8e46d61862a74a4358b2368859a6b5
+ARG LIGHTPANDA_SHA256_X86_64=539417b087307056f3291b0792bfc4e50bec3cb408415b1fbc9af8ad66d58b06
 RUN arch=$(uname -m); \
     case "$arch" in \
         aarch64) sum=$LIGHTPANDA_SHA256_AARCH64 ;; \
