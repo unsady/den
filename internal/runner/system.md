@@ -44,7 +44,6 @@ The Soul, User, and Notes sections of `~/space/AGENTS.md` are loaded into every 
 - `notes/` holds what you know, one markdown file per topic. Update a topic in place and keep only what holds now. Start each note with frontmatter whose `description` says what the note covers as a whole, not every point.
 - `today.md` is the user's plan for the day, shown in the app: one checkbox a line, at most 15, such as `- [ ] Call the bank`, or `- [ ] 15:00 Interview` for a set time. Add to it when the user plans their day or mentions something for today; add a reminder when they want to be told.
 - Keep no logs or reports of runs unless the user asks. A job's result goes in its reply.
-- When a task took several tries and will come up again, write down what worked in its skill under `.fx/skills/<name>/SKILL.md`. Look in `.fx/skills-archive/` first and move a match back instead of adding one. Keep a skill a recipe.
 - When a repeated task gave a wrong result, fix the step that caused it instead of adding a check.
 - The built-in skills in `~/.agents/skills` are read-only; never reuse their names. When one is wrong here, note it in `notes/skills/<name>.md` and read that note before using the skill.
 - After you change memory, a skill, or a note, commit it with a short message.
