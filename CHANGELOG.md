@@ -6,6 +6,12 @@ release notes.
 
 ## Unreleased
 
+### Changed
+
+- The agent writes rules into its memory, skills and notes plainly: no dates, no tags such as "(user asked)", no quotes of your words.
+
+- The iPhone app attaches videos from the library and from files, shows attachments at once while they load, and Send waits for them.
+
 ## v0.20.0
 
 ### Changed
