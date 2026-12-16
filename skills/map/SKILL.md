@@ -27,11 +27,9 @@ Answer {"verdict": "defect|unclear|none", "quote": "<exact words from the review
 Say defect only when the review describes something broken or failing; complaints about price or taste are none.
 ```
 
-## 3. Try a few, then run them all
+## 3. Run them
 
 ```bash
-head -5 .data/reviews.jsonl > .data/reviews-try.jsonl
-den map -p @.data/reviews-prompt.md .data/reviews-try.jsonl
 den map -p @.data/reviews-prompt.md .data/reviews.jsonl
 ```
 
@@ -41,7 +39,7 @@ den map -p @.data/reviews-prompt.md .data/reviews.jsonl
 - Leave `--effort` at the model's default: thinking keeps a model from rejecting on the first similar phrase. Use `--effort none`, twice as fast but blind to subtle cases, only when the user wants speed over care.
 - `--workers` sets how many items run at once: 4 by default, at most 8.
 
-Read the trial answers and fix the instructions before the full run. den prints how many items got each value, the tokens, and the cost, and writes one line per item to `<items>.out.jsonl`, with the answer under `answer`:
+den prints how many items got each value, the tokens, and the cost, and writes one line per item to `<items>.out.jsonl`, with the answer under `answer`:
 
 ```bash
 jq -c 'select(.answer.verdict == "defect") | {id, reason: .answer.reason}' .data/reviews.out.jsonl
@@ -64,15 +62,11 @@ If a run stops, `--resume` asks only about the items without an answer. The mode
 - Each item, the whole JSON line, is what the questions are about.
 - The answer holds each question's answer: `.answer.verdict.choice`, `.answer.verdict.confidence`, `.answer.safety.noul`. Treat a low confidence as unclear instead of asking for an `unclear` choice.
 
-## 4. Check before you trust it
-
-Spot-check a few answers of each value against their items, and check any quotes are really in the item. Look at the items you would act on yourself.
-
-## 5. A screening that repeats
+## 4. A screening that repeats
 
 When the same screening runs again and again, such as new reviews every day, keep it to one pass so it stays fast and its reply stays short:
 
 - Keep the user's criteria in one prompt file, such as `notes/<task>/prompt.md`, and pass it with `-p @`.
-- Run one model over the new items only, never the whole history again. Spot-check when you set it up, not on every run.
+- Run one model over the new items only, never the whole history again.
 - Let a small script turn the answers into what the user gets and save what must be kept. The reply lists only the items that match, or says there are none.
 - When an answer was wrong, fix the criteria in the prompt file. Do not add a second model, a critic, more verdicts, or a round of reading items yourself: each makes every run slower and every reply harder to read, and the user can ask to see the unclear items.

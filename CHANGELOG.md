@@ -8,6 +8,8 @@ release notes.
 
 ### Changed
 
+- The agent does only what you asked: it no longer test-runs its own scripts, spot-checks a model's answers, or tries a batch on a few items before running it.
+
 - The agent writes rules into its memory, skills and notes plainly: no dates, no tags such as "(user asked)", no quotes of your words.
 
 - The iPhone app attaches videos from the library and from files, shows attachments at once while they load, and Send waits for them.
