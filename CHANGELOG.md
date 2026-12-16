@@ -6,6 +6,10 @@ release notes.
 
 ## Unreleased
 
+### Changed
+
+- The agent writes rules into its memory, skills and notes plainly: no dates, no tags such as "(user asked)", no quotes of your words.
+
 ## v0.20.0
 
 ### Changed
