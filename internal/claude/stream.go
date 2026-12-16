@@ -82,7 +82,13 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 		case ev, ok = <-s.events:
 		case <-ctx.Done():
 			// fx went away: the turn is over, whatever claude was doing.
-			// The next turn resumes it, after the request's messages.
+			// The next turn resumes it, after the request's messages; a
+			// request without tools has no next turn.
+			if len(s.tools) == 0 {
+				s.stop()
+				c.drop(s)
+				return
+			}
 			s.interrupt()
 			s.mu.Lock()
 			s.echo = ""

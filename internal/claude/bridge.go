@@ -348,7 +348,7 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 		c.interruptHeld(conv)
 
 		var resume string
-		closed, tail := c.reopen(msgs, fps, req.Model)
+		closed, tail := c.reopen(msgs, fps, conv, req.Model)
 		if closed != nil {
 			// Two processes must not write the same transcript.
 			select {
@@ -556,14 +556,14 @@ func joinUsers(msgs []message) turn {
 	return t
 }
 
-// reopen takes the closed session that the request continues on model,
-// with the user turn it adds. The tools may have changed: the new process
-// gets the request's own.
-func (c *Claude) reopen(msgs []message, fps []string, model string) (*closedSession, []message) {
+// reopen takes the closed session of conv that the request continues on
+// model, with the user turn it adds. The tools may have changed: the new
+// process gets the request's own.
+func (c *Claude) reopen(msgs []message, fps []string, conv, model string) (*closedSession, []message) {
 	c.bridge.mu.Lock()
 	defer c.bridge.mu.Unlock()
 	for i, cs := range c.bridge.closed {
-		if cs.model != model {
+		if cs.conv != conv || cs.model != model {
 			continue
 		}
 		if tail, reason := turnTail(msgs, fps, cs.seen, cs.echo); reason == "" {

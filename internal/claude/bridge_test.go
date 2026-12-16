@@ -792,6 +792,23 @@ func TestInterruptedTurnResumes(t *testing.T) {
 	}
 }
 
+func TestResumeStaysInItsConversation(t *testing.T) {
+	c := withState(t)
+	hi := message{Role: "user", Content: json.RawMessage(`"hi"`)}
+	again := message{Role: "user", Content: json.RawMessage(`"again"`)}
+	// An interrupted turn has no answer to tell its conversation by.
+	c.bridge.closed = []*closedSession{{conv: "a", model: "sonnet", claudeID: "x", seen: []string{fingerprint(hi)}}}
+
+	msgs := []message{hi, again}
+	fps := []string{fingerprint(hi), fingerprint(again)}
+	if cs, _ := c.reopen(msgs, fps, "b", "sonnet"); cs != nil {
+		t.Errorf("another conversation took the session")
+	}
+	if cs, tail := c.reopen(msgs, fps, "a", "sonnet"); cs == nil || len(tail) != 1 {
+		t.Errorf("its conversation did not take it: %v, %v", cs, tail)
+	}
+}
+
 func TestFailedStartKeepsTheResume(t *testing.T) {
 	h := setup(t, "text")
 	h.c.bridge.idle = 50 * time.Millisecond
