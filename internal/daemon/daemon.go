@@ -539,8 +539,9 @@ func (d *daemon) run(j jobs.Job) jobs.Run {
 	// A run that has nothing for the user leaves nothing to go on
 	// with, so its session goes. One den failed to send keeps it, and
 	// so does one with an action that waits for the user, since den
-	// tells its agent what came of it there.
-	if silent(j, run, quiet) && run.SessionID != "" && !d.reports.waits(run.SessionID) {
+	// tells its agent what came of it there, and one whose lines on the
+	// memory the apps show.
+	if silent(j, run, quiet) && run.SessionID != "" && !d.reports.waits(run.SessionID) && !remembers(note) {
 		if err := d.deleteSession(d.ctx, run.SessionID); err != nil {
 			log.Printf("job %s: delete session: %v", j.Name, err)
 		}
@@ -797,6 +798,10 @@ func (d *daemon) deliver(j jobs.Job, run jobs.Run, quiet bool, note *events.Memo
 	case run.Error != "":
 		text = fmt.Sprintf("⚠️ den job %s failed: %s", j.Title, run.Why())
 	case silent(j, run, quiet):
+		// Only the apps show that the run changed the memory.
+		if remembers(note) {
+			d.events.Publish(events.Event{Type: events.Result, Session: run.SessionID, Title: j.Title, Kind: string(store.KindJob), Job: j.Name, Model: run.Model, Muted: true, Memory: note})
+		}
 		return false
 	default:
 		text = heading(j)
@@ -830,6 +835,12 @@ func (d *daemon) deliver(j jobs.Job, run jobs.Run, quiet bool, note *events.Memo
 // reply is empty.
 func silent(j jobs.Job, run jobs.Run, quiet bool) bool {
 	return run.Error == "" && (quiet || j.Silent || run.Output == "")
+}
+
+// remembers says whether note holds the agent's lines on what it changed
+// in the memory.
+func remembers(note *events.Memory) bool {
+	return note != nil && len(note.Lines) > 0
 }
 
 // heading names the job above its reply, which would otherwise read like a
