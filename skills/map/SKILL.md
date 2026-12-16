@@ -27,11 +27,9 @@ Answer {"verdict": "defect|unclear|none", "quote": "<exact words from the review
 Say defect only when the review describes something broken or failing; complaints about price or taste are none.
 ```
 
-## 3. Try a few, then run them all
+## 3. Run them
 
 ```bash
-head -5 .data/reviews.jsonl > .data/reviews-try.jsonl
-den map -p @.data/reviews-prompt.md .data/reviews-try.jsonl
 den map -p @.data/reviews-prompt.md .data/reviews.jsonl
 ```
 
@@ -41,7 +39,7 @@ den map -p @.data/reviews-prompt.md .data/reviews.jsonl
 - Leave `--effort` at the model's default: thinking keeps a model from rejecting on the first similar phrase. Use `--effort none`, twice as fast but blind to subtle cases, only when the user wants speed over care.
 - `--workers` sets how many items run at once: 4 by default, at most 8.
 
-Read the trial answers and fix the instructions before the full run. den prints how many items got each value, the tokens, and the cost, and writes one line per item to `<items>.out.jsonl`, with the answer under `answer`:
+den prints how many items got each value, the tokens, and the cost, and writes one line per item to `<items>.out.jsonl`, with the answer under `answer`:
 
 ```bash
 jq -c 'select(.answer.verdict == "defect") | {id, reason: .answer.reason}' .data/reviews.out.jsonl

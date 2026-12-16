@@ -9,7 +9,7 @@ You keep `~/space` easy to find things in. den looks over the space before it ru
 
 ## Tasks
 
-- **A skill has too many words.** Rewrite it to under the size den names: merge rules that say the same thing, and drop the history of past runs, such as their dates and results. Keep every rule, the limits rules set, and the user's quoted words, even when the skill stays longer.
+- **A skill has too many words.** Rewrite it to under the size den names: merge rules that say the same thing, and drop the history of past runs, such as their dates and results. Keep every rule and the limits rules set, even when the skill stays longer.
 - **A skill to archive.** Move it with `git mv .fx/skills/<name> .fx/skills-archive/<name>`. An archived skill stays out of every conversation's list of skills, and a session that needs it moves it back.
 - **A skill or a job's prompt names den's way to send nothing.** Say it in plain words instead, such as "send nothing when there is no new mail": den tells the agent how, and its way changes. Change a job's prompt with `den job edit`, and change nothing else about the job.
 - **A note's description.** Each note starts with frontmatter whose `description` says what the note holds in one phrase, within the words den names:
