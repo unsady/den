@@ -12,6 +12,8 @@ release notes.
 
 - The iPhone app attaches videos from the library and from files, shows attachments at once while they load, and Send waits for them.
 
+- With a Claude subscription, a reply you stop and a first message while den fetches a new Claude Code no longer start Claude over with a retelling of the chat: it goes on from where it was, and knows you stopped it.
+
 ## v0.20.0
 
 ### Changed
