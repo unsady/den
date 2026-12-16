@@ -365,12 +365,19 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 
 		var err error
 		s, err = c.start(token, req, prompt, conv, key, resume)
+		if err != nil && closed != nil {
+			// fx retries, and the retry resumes the conversation.
+			c.bridge.mu.Lock()
+			c.bridge.closed = append(c.bridge.closed, closed)
+			c.bridge.mu.Unlock()
+		}
 		if errors.Is(err, errNoMemory) {
 			w.Header().Set("Retry-After", "30")
 			http.Error(w, err.Error(), http.StatusTooManyRequests)
 			return
 		}
 		if err != nil {
+			log.Printf("claude: %v", err)
 			http.Error(w, err.Error(), http.StatusBadGateway)
 			return
 		}
@@ -516,9 +523,12 @@ func (s *session) claim(fps []string) {
 }
 
 // turnTail is what a request adds after seen and the assistant message
-// echo: user messages and nothing else.
+// echo: user messages and nothing else. An interrupted turn has no echo.
 func turnTail(msgs []message, fps, seen []string, echo string) ([]message, string) {
-	want := append(slices.Clone(seen), echo)
+	want := slices.Clone(seen)
+	if echo != "" {
+		want = append(want, echo)
+	}
 	if len(fps) <= len(want) || !slices.Equal(fps[:len(want)], want) {
 		i := 0
 		for i < min(len(fps), len(want)) && fps[i] == want[i] {
@@ -588,8 +598,9 @@ func (c *Claude) closeIdle(s *session) {
 	}
 }
 
-// retire closes an idle session and remembers it, so that a later request
-// can resume it. The caller holds c.bridge.mu.
+// retire closes a session that waits for no tool results, idle or
+// interrupted, and remembers it, so that a later request can resume it.
+// The caller holds c.bridge.mu.
 func (c *Claude) retire(s *session, why string) {
 	s.mu.Lock()
 	s.busy = true
@@ -917,8 +928,14 @@ func (s *session) send(line []byte) error {
 
 // stop tells claude to give up what it is doing and end.
 func (s *session) stop() {
-	s.send([]byte(`{"type":"control_request","request_id":"den","request":{"subtype":"interrupt"}}`))
+	s.interrupt()
 	s.shut()
+}
+
+// interrupt tells claude to give up what it is doing. Its transcript keeps
+// the turn as interrupted, and the conversation can resume from it.
+func (s *session) interrupt() {
+	s.send([]byte(`{"type":"control_request","request_id":"den","request":{"subtype":"interrupt"}}`))
 }
 
 // shut closes claude's stdin, which ends it, and frees the MCP calls that

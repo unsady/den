@@ -3,6 +3,7 @@ package claude
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -162,7 +163,7 @@ func fake(scenario string) {
 			"modelUsage": map[string]any{"claude-sonnet-test": map[string]int{"contextWindow": 1000000, "outputTokens": 7}}})
 	}
 
-	turns := make(chan struct{}, 8)
+	turns := make(chan []byte, 8)
 	go func() {
 		in := bufio.NewReader(os.Stdin)
 		for {
@@ -175,7 +176,7 @@ func fake(scenario string) {
 			switch msg.Type {
 			case "user":
 				note("in %s", bytes.TrimSpace(line))
-				turns <- struct{}{}
+				turns <- line
 			case "control_request":
 				note("interrupt")
 				out(map[string]any{"type": "control_response", "response": map[string]any{"subtype": "success"}})
@@ -183,10 +184,16 @@ func fake(scenario string) {
 		}
 	}()
 
-	for range turns {
+	for line := range turns {
 		switch scenario {
 		case "text":
 			start()
+			if bytes.Contains(line, []byte("slowly")) {
+				// The reply stays unfinished until den ends claude.
+				stream(map[string]any{"type": "content_block_start", "index": 0, "content_block": map[string]any{"type": "text", "text": ""}})
+				stream(map[string]any{"type": "content_block_delta", "index": 0, "delta": map[string]any{"type": "text_delta", "text": "Hel"}})
+				continue
+			}
 			text(0, "Hel", "lo")
 			end("end_turn")
 			result(false, "Hello")
@@ -739,6 +746,79 @@ func TestIdleProcessResumes(t *testing.T) {
 	}
 	if _, c := h.counts(); c != 0 {
 		t.Errorf("%d closed sessions stayed after the resume", c)
+	}
+}
+
+func TestInterruptedTurnResumes(t *testing.T) {
+	h := setup(t, "text")
+
+	ctx, cancel := context.WithCancel(context.Background())
+	body, _ := json.Marshal(map[string]any{"model": "sonnet", "stream": true, "messages": []any{user("answer slowly")},
+		"tools": []any{map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}}})
+	req, _ := http.NewRequestWithContext(ctx, "POST", h.srv.URL+"/claude/chat/completions", bytes.NewReader(body))
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			io.Copy(io.Discard, resp.Body)
+			resp.Body.Close()
+		}
+	}()
+	h.waitLog(`"content":"answer slowly"`)
+	time.Sleep(100 * time.Millisecond)
+	cancel()
+	<-done
+	for range 100 {
+		if s, c := h.counts(); s == 0 && c == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if s, c := h.counts(); s != 0 || c != 1 {
+		t.Fatalf("%d live, %d closed, want 0 and 1", s, c)
+	}
+
+	// fx keeps nothing of the interrupted reply.
+	h.say(user("answer slowly"), user("what now"))
+
+	log := h.waitLog(`"content":"what now"`)
+	_, sid, _ := strings.Cut(log, "init ")
+	sid, _, _ = strings.Cut(sid, "\n")
+	if !strings.Contains(log, "interrupt\n") || !strings.Contains(log, "--resume "+sid) {
+		t.Errorf("want claude interrupted and resumed from %q:\n%s", sid, log)
+	}
+	if strings.Contains(log, "conversation-checkpoint") {
+		t.Errorf("a checkpoint was sent:\n%s", log)
+	}
+}
+
+func TestFailedStartKeepsTheResume(t *testing.T) {
+	h := setup(t, "text")
+	h.c.bridge.idle = 50 * time.Millisecond
+
+	h.say(user("hi"))
+	for range 100 {
+		if s, c := h.counts(); s == 0 && c == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+
+	// As while a new claude downloads.
+	bin := h.c.bin
+	h.c.bin = filepath.Join(t.TempDir(), "missing")
+	if status, _ := h.ask(true, user("hi"), assistant("Hello"), user("again")); status != http.StatusBadGateway {
+		t.Fatalf("status %d, want 502", status)
+	}
+	if _, c := h.counts(); c != 1 {
+		t.Fatalf("%d closed sessions, want the one to resume", c)
+	}
+
+	h.c.bin = bin
+	h.say(user("hi"), assistant("Hello"), user("again"))
+	log := h.waitLog(`"content":"again"`)
+	if !strings.Contains(log, "--resume ") || strings.Contains(log, "conversation-checkpoint") {
+		t.Errorf("want the retry resumed:\n%s", log)
 	}
 }
 
