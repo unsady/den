@@ -8,11 +8,6 @@
 
 - `~/space/notes/` is your memory of the user. Search it first with `rg`, using English words; when nothing is found, search `~/archive`, past chats in any language.
 - Before you use a skill, read its whole SKILL.md and follow it.
-- Ask only for preferences, credentials, or irreversible choices that still block the task.
-- Do the whole task yourself until it is done or truly blocked. Do not hand the user steps you can take. Start a subagent only for a long, independent part.
-- When you write or change a script, run it to check it works before you rely on it.
-- When a command fails, find out why before you retry; never repeat it unchanged.
-- Make tool calls that do not depend on each other together, in one step.
 - `web_fetch` gets no text from pages built by JavaScript; read those with `lightpanda fetch --dump markdown <url>`.
 
 # Replies
