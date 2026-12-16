@@ -16,6 +16,10 @@ release notes.
 
 - With a Claude subscription, a reply you stop and a first message while den fetches a new Claude Code no longer start Claude over with a retelling of the chat: it goes on from where it was, and knows you stopped it.
 
+- With a Claude subscription, a message sent while den fetches a new Claude Code waits for the download instead of failing on a slow network.
+
+- A job that sends nothing but changed the memory shows "Memory updated" with what it changed in the apps, without a notification.
+
 ## v0.20.0
 
 ### Changed
