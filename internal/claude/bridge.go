@@ -2,6 +2,7 @@ package claude
 
 import (
 	"bytes"
+	"context"
 	"crypto/rand"
 	"crypto/sha256"
 	"encoding/hex"
@@ -312,6 +313,23 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
+	}
+	// After an update the daemon may still be downloading the new claude:
+	// wait for it rather than fail the turn.
+	// The download goes on when the user stops the reply, but the reply
+	// does not wait for it: the lock does not heed the context.
+	if c.bin == "" {
+		installed := make(chan error, 1)
+		go func() { installed <- c.Install(context.WithoutCancel(r.Context())) }()
+		select {
+		case err := <-installed:
+			if err != nil {
+				http.Error(w, err.Error(), http.StatusBadGateway)
+				return
+			}
+		case <-r.Context().Done():
+			return
+		}
 	}
 
 	var system []string

@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/unsady/den/internal/config"
+	"github.com/unsady/den/internal/filelock"
 	"github.com/unsady/den/internal/fxsettings"
 )
 
@@ -821,7 +822,7 @@ func TestFailedStartKeepsTheResume(t *testing.T) {
 		time.Sleep(20 * time.Millisecond)
 	}
 
-	// As while a new claude downloads.
+	// As when claude fails to start.
 	bin := h.c.bin
 	h.c.bin = filepath.Join(t.TempDir(), "missing")
 	if status, _ := h.ask(true, user("hi"), assistant("Hello"), user("again")); status != http.StatusBadGateway {
@@ -836,6 +837,58 @@ func TestFailedStartKeepsTheResume(t *testing.T) {
 	log := h.waitLog(`"content":"again"`)
 	if !strings.Contains(log, "--resume ") || strings.Contains(log, "conversation-checkpoint") {
 		t.Errorf("want the retry resumed:\n%s", log)
+	}
+}
+
+func TestChatWaitsForInstall(t *testing.T) {
+	h := setup(t, "text")
+	script, err := os.ReadFile(h.c.bin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.c.bin = ""
+
+	// The daemon is still downloading the new claude.
+	path := Path(h.c.cfg)
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	unlock, err := filelock.Lock(path + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() {
+		time.Sleep(200 * time.Millisecond)
+		os.WriteFile(path, script, 0o700)
+		unlock()
+	}()
+
+	h.say(user("hi"))
+}
+
+func TestStopWhileInstalling(t *testing.T) {
+	h := setup(t, "text")
+	h.c.bin = ""
+	path := Path(h.c.cfg)
+	os.MkdirAll(filepath.Dir(path), 0o755)
+	unlock, err := filelock.Lock(path + ".lock")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer unlock()
+
+	ctx, cancel := context.WithCancel(t.Context())
+	body := []byte(`{"model":"sonnet","messages":[{"role":"user","content":"hi"}]}`)
+	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/claude/chat/completions", bytes.NewReader(body))
+	done := make(chan struct{})
+	go func() {
+		h.c.Chat(httptest.NewRecorder(), r, body, "conv")
+		close(done)
+	}()
+	time.Sleep(50 * time.Millisecond)
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(2 * time.Second):
+		t.Fatal("the stopped reply waited for the download")
 	}
 }
 
