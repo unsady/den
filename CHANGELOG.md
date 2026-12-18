@@ -20,6 +20,8 @@ release notes.
 
 - A job that sends nothing but changed the memory shows "Memory updated" with what it changed in the apps, without a notification.
 
+- Steps say what a command does, such as "Saving notes" or "Opening BBC article", instead of "Running git" or "Running curl".
+
 ## v0.20.0
 
 ### Changed
