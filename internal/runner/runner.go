@@ -90,6 +90,16 @@ func Run(ctx context.Context, cfg config.Config, j jobs.Job, choice Choice, sess
 	}
 }
 
+// Step is a tool call of the agent, said for the chat's progress.
+type Step struct {
+	// Line names the call, such as "Running ls -la" or
+	// "Reading notes/todo.md".
+	Line string
+	// Description is what the agent said the call does, for the user, such
+	// as "Saving notes", or "" when it said nothing.
+	Description string
+}
+
 // Request is one turn of the agent.
 type Request struct {
 	Prompt string
@@ -103,11 +113,11 @@ type Request struct {
 	Resume string
 	// Images are attached to the request.
 	Images []string
-	// Progress, when set, receives each line fx writes to stderr while it
-	// works, such as "Reading notes/todo.md" before a tool runs.
-	Progress func(line string)
+	// Progress, when set, receives each step the agent takes, before its
+	// tool runs.
+	Progress func(Step)
 	// Said, when set, receives what the agent wrote before a step, right
-	// after that step's line went to Progress.
+	// after that step went to Progress.
 	Said func(text string)
 	// Replied, when set, receives what the agent wrote before a message
 	// the user sent during the turn joined it: that text answered what came

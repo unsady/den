@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/unsady/den/internal/notify"
+	"github.com/unsady/den/internal/runner"
 )
 
 // What the chat shows while a turn runs: typing, and the latest steps.
@@ -52,7 +53,8 @@ func (c *Chat) Note(session, text string) {
 // progress is what a turn reports as it goes: a line fx wrote for a step,
 // or what the agent said before the step.
 type progress struct {
-	line, said string
+	step runner.Step
+	said string
 }
 
 // showProgress keeps one message in the chat that lists the latest steps fx
@@ -87,7 +89,7 @@ func (c *Chat) showProgress(ctx context.Context, lines <-chan progress, done <-c
 				changed = len(recent) > 0
 				continue
 			}
-			text, ok := step(p.line)
+			text, ok := label(p.step)
 			if !ok {
 				continue
 			}

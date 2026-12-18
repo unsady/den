@@ -915,7 +915,7 @@ func TestProgressNote(t *testing.T) {
 		<-shown
 	}()
 
-	lines <- progress{line: "Running den map -p @prompt.md jobs.jsonl"}
+	lines <- progress{step: runner.Step{Line: "Running den map -p @prompt.md jobs.jsonl"}}
 	time.Sleep(50 * time.Millisecond)
 	// Another session's agent, such as a job's, or none, is not this turn.
 	c.Note("", "🗂 from no session")
@@ -924,18 +924,18 @@ func TestProgressNote(t *testing.T) {
 	telegram.expect(t, "Working…\n→ Running den map…\n   🗂 3 of 10 items")
 
 	// The next step ends the note.
-	lines <- progress{line: "Reading jobs.out.jsonl"}
+	lines <- progress{step: runner.Step{Line: "Reading jobs.out.jsonl"}}
 	if got := edited(t, telegram); strings.Contains(got, "🗂") || !strings.Contains(got, "jobs.out.jsonl") {
 		t.Fatalf("edited %q", got)
 	}
 
 	// What the agent said before a step goes under it, until the next.
-	lines <- progress{line: "Fetching https://old.reddit.com/r/x"}
+	lines <- progress{step: runner.Step{Line: "Fetching https://old.reddit.com/r/x"}}
 	lines <- progress{said: "Reddit gives a stub,\ntrying the old site."}
 	if got := edited(t, telegram); !strings.HasSuffix(got, "→ Reading old.reddit.com…\n   Reddit gives a stub, trying the old site.") {
 		t.Fatalf("edited %q", got)
 	}
-	lines <- progress{line: "Reading notes.md"}
+	lines <- progress{step: runner.Step{Line: "Reading notes.md"}}
 	if got := edited(t, telegram); strings.Contains(got, "Reddit") {
 		t.Fatalf("edited %q", got)
 	}
