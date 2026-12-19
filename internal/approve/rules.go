@@ -6,6 +6,8 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"log"
 	"os"
 	"path/filepath"
@@ -64,7 +66,11 @@ type Action struct {
 func (a *Asker) Rules() []Rule {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return a.loadRules()
+	rules, err := a.loadRules()
+	if err != nil {
+		log.Printf("approve: %v", err)
+	}
+	return rules
 }
 
 // Hours returns the scopes the user allowed for an hour that have not
@@ -98,7 +104,11 @@ func (a *Asker) Forget(id string) (Rule, bool) {
 		}
 	}
 
-	rules := a.loadRules()
+	rules, err := a.loadRules()
+	if err != nil {
+		log.Printf("approve: %v", err)
+		return Rule{}, false
+	}
 	for i, r := range rules {
 		if r.ID() == id {
 			if err := a.saveRules(append(rules[:i:i], rules[i+1:]...)); err != nil {
@@ -111,10 +121,16 @@ func (a *Asker) Forget(id string) (Rule, bool) {
 	return Rule{}, false
 }
 
+// allowed says whether the user allowed key for good. Rules it cannot read
+// allow nothing: the action asks.
 func (a *Asker) allowed(key string) bool {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	for _, r := range a.loadRules() {
+	rules, err := a.loadRules()
+	if err != nil {
+		log.Printf("approve: %v", err)
+	}
+	for _, r := range rules {
 		if r.Key == key {
 			return true
 		}
@@ -125,7 +141,11 @@ func (a *Asker) allowed(key string) bool {
 func (a *Asker) allow(key, label, source string) error {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	rules := a.loadRules()
+	rules, err := a.loadRules()
+	if err != nil {
+		// Saving over rules it cannot read would lose them.
+		return err
+	}
 	for _, r := range rules {
 		if r.Key == key {
 			return nil
@@ -135,11 +155,18 @@ func (a *Asker) allow(key, label, source string) error {
 }
 
 // loadRules reads the rules. The caller holds a.mu.
-func (a *Asker) loadRules() []Rule {
+func (a *Asker) loadRules() ([]Rule, error) {
 	var rules []Rule
-	data, err := os.ReadFile(filepath.Join(a.cfg.State, rulesFile))
+	path := filepath.Join(a.cfg.State, rulesFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
 	if err == nil {
-		json.Unmarshal(data, &rules)
+		err = json.Unmarshal(data, &rules)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the rules in %s: %w", path, err)
 	}
 	// Rules from before den kept the source have none; den map's own are
 	// known by their key.
@@ -148,7 +175,7 @@ func (a *Asker) loadRules() []Rule {
 			rules[i].Source = "den map"
 		}
 	}
-	return rules
+	return rules, nil
 }
 
 // saveRules writes the rules. The caller holds a.mu.

@@ -165,3 +165,18 @@ func TestSend(t *testing.T) {
 		t.Errorf("sent %v, want %s", got, want)
 	}
 }
+
+// Phones den cannot read stay as they are: no phone is added over them.
+func TestBrokenDevices(t *testing.T) {
+	dir := t.TempDir()
+	cfg := config.Config{State: dir}
+	path := filepath.Join(dir, devicesFile)
+	os.WriteFile(path, []byte(`[{"token":`), 0o600)
+
+	if err := Add(cfg, "abcd"); err == nil {
+		t.Error("a phone was added over broken phones")
+	}
+	if data, _ := os.ReadFile(path); string(data) != `[{"token":` {
+		t.Errorf("the phones changed: %s", data)
+	}
+}
