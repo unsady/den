@@ -6,11 +6,13 @@ import (
 	"encoding/json"
 	"fmt"
 	"html"
+	"log"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/unsady/den/internal/events"
 	"github.com/unsady/den/internal/jobs"
 	"github.com/unsady/den/internal/models"
 	"github.com/unsady/den/internal/runner"
@@ -26,6 +28,21 @@ func (c *Chat) saved(session string) bool {
 	}
 	list, _ := sessions.List(c.cfg.Sessions, 1<<20)
 	return slices.ContainsFunc(list, func(s sessions.Summary) bool { return s.ID == session })
+}
+
+// answered says whether den keeps a reply of session, which fx then must
+// have saved. A journal it cannot read counts as one: the turn fails
+// rather than start the session over.
+func (c *Chat) answered(session string) bool {
+	if session == "" {
+		return false
+	}
+	has, err := events.HasReply(c.Events.Dir, session)
+	if err != nil {
+		log.Printf("chat: reading the feed of %s: %v", session, err)
+		return true
+	}
+	return has
 }
 
 // status says in a few lines what the chat runs on: the model, how full

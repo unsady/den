@@ -312,6 +312,32 @@ func Journal(dir, session string) ([]Event, error) {
 	return list, scanner.Err()
 }
 
+// HasReply says whether session's journal keeps a reply of the agent that
+// did not fail.
+func HasReply(dir, session string) (bool, error) {
+	f, err := os.Open(filepath.Join(dir, session+".jsonl"))
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	scanner.Buffer(make([]byte, 1<<20), 16<<20)
+	for scanner.Scan() {
+		var e struct {
+			Type   string
+			Failed bool
+		}
+		if json.Unmarshal(scanner.Bytes(), &e) == nil && e.Type == Reply && !e.Failed {
+			return true, nil
+		}
+	}
+	return false, scanner.Err()
+}
+
 // Search returns the kept events of the sessions keep takes whose text
 // holds each of words, in any case, the latest first, at most limit of
 // them. Words are taken apart by spaces; none finds nothing. A journal that

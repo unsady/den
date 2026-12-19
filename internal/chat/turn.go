@@ -402,6 +402,7 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 		Model:    t.choice.Model,
 		Effort:   t.choice.Effort,
 		Resume:   session,
+		Answered: c.answered(session),
 		Images:   t.images,
 		Progress: func(s runner.Step) {
 			stepped.Store(true)

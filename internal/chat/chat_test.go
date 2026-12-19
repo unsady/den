@@ -777,6 +777,26 @@ func TestCompactCommand(t *testing.T) {
 	telegram.expect(t, "No context to compact.")
 }
 
+// A session fx lost after den kept its replies fails rather than start
+// over empty under its id.
+func TestLostSessionFails(t *testing.T) {
+	cfg, telegram, c := startChatWith(t, nil)
+
+	telegram.message(42, "hello")
+	telegram.expect(t, "resume=none msg=hello lines=1")
+	if err := os.Remove(filepath.Join(cfg.Space, "sessions", "index.jsonl")); err != nil {
+		t.Fatal(err)
+	}
+	// The next fx opens the session anew.
+	c.mu.Lock()
+	c.agent.Close()
+	c.mu.Unlock()
+	telegram.message(42, "back")
+	if got := telegram.expectPrefix(t, ""); !strings.Contains(got, "fx has lost session s1") {
+		t.Fatalf("sent %q", got)
+	}
+}
+
 func TestCompactForApp(t *testing.T) {
 	cfg, telegram, c := startChatWith(t, nil)
 	os.WriteFile(filepath.Join(cfg.Space, "context-size"), []byte("50000"), 0o644)

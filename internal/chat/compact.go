@@ -151,7 +151,7 @@ func (c *Chat) squeezeSession(ctx context.Context, session string) (err error) {
 	c.Events.Publish(events.Event{Type: events.Compacting, Session: session})
 	log.Printf("chat: compacting session %s", session)
 	started, before := time.Now(), c.sizeOf(session)
-	err = agent.Compact(turn, runner.Request{Provider: choice.Provider, Model: choice.Model, Effort: choice.Effort, Resume: session})
+	err = agent.Compact(turn, runner.Request{Provider: choice.Provider, Model: choice.Model, Effort: choice.Effort, Resume: session, Answered: true})
 	if err != nil {
 		return err
 	}
