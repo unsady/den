@@ -95,9 +95,6 @@ func (c *Claude) learn(model string, size int) {
 	}
 }
 
-// SessionHeader carries the den session of an fx request to the bridge.
-const SessionHeader = "X-Den-Session"
-
 // ErrNotConnected means there is no token.
 var ErrNotConnected = errors.New("Claude is not connected: the user connects it with `den connect claude` on their computer")
 
@@ -205,9 +202,9 @@ func (c *Claude) Register() error {
 			"base_url":       address,
 			"auth":           map[string]string{"type": "none"},
 			"model_metadata": models,
-			// Each fx den starts holds one session, named in DEN_SESSION,
-			// which tells the bridge's conversations apart.
-			"headers": map[string]any{SessionHeader: map[string]any{"env": "DEN_SESSION", "optional": true}},
+			// The bridge keeps each conversation in claude: fx names its
+			// session, sends only new messages, and never compacts.
+			"keeps_conversation": true,
 		})
 		settings["providers"], _ = json.Marshal(providers)
 

@@ -101,6 +101,11 @@ func (m *Models) Restore() {
 	m.claude.Restore()
 }
 
+// CompactClaude has Claude compact the conversation of den session id.
+func (m *Models) CompactClaude(id string) (bool, error) {
+	return m.claude.Compact(id)
+}
+
 // ForgetSession drops what the Claude bridge holds of den's session id.
 func (m *Models) ForgetSession(id string) {
 	m.claude.ForgetSession(id)
@@ -631,33 +636,6 @@ func (m *Models) serveGrok(w http.ResponseWriter, r *http.Request, rest string) 
 	proxy.ServeHTTP(w, r)
 }
 
-// claudeConversation names the conversation of a request to the Claude
-// bridge. fx names the den session it runs, which keeps one name while its
-// system messages change; a subagent of that session differs by its first
-// message. Without the session the opening messages name it.
-func claudeConversation(r *http.Request, body []byte) string {
-	session := r.Header.Get(claude.SessionHeader)
-	if session == "" {
-		return conversation(body)
-	}
-	var req struct {
-		Messages []json.RawMessage `json:"messages"`
-	}
-	json.Unmarshal(body, &req)
-	h := sha256.New()
-	for _, m := range req.Messages {
-		var role struct {
-			Role string `json:"role"`
-		}
-		json.Unmarshal(m, &role)
-		if role.Role != "system" && role.Role != "developer" {
-			h.Write(m)
-			break
-		}
-	}
-	return session + "/" + hex.EncodeToString(h.Sum(nil))[:32]
-}
-
 // serveClaude answers fx's Claude requests with the claude command, which
 // runs on den's own and never sees the agent.
 func (m *Models) serveClaude(w http.ResponseWriter, r *http.Request, rest string) {
@@ -676,7 +654,7 @@ func (m *Models) serveClaude(w http.ResponseWriter, r *http.Request, rest string
 		}
 		start := time.Now()
 		w = &metered{ResponseWriter: w, meter: m.measure(nil, start, "claude", readAsked(body), http.StatusOK)}
-		m.claude.Chat(w, r, body, claudeConversation(r, body))
+		m.claude.Chat(w, r, body)
 		w.(*metered).meter.finish()
 	default:
 		http.Error(w, "den passes on only Claude's chat completions and models", http.StatusNotFound)

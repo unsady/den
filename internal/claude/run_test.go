@@ -169,20 +169,30 @@ func TestTranscripts(t *testing.T) {
 		t.Errorf("b.jsonl is gone: %v", err)
 	}
 
-	// Sweep keeps only what the last Close kept to resume.
-	for _, f := range []string{"kept.jsonl", "kept/sub", "gone.jsonl", "gone/sub"} {
+	// Sweep keeps only the transcripts of the conversations the bridge
+	// kept.
+	for _, f := range []string{"kept.jsonl", "kept/sub", "old.jsonl", "gone.jsonl", "gone/sub"} {
 		os.MkdirAll(filepath.Dir(filepath.Join(project, f)), 0o700)
 		os.WriteFile(filepath.Join(project, f), nil, 0o600)
 	}
-	os.MkdirAll(filepath.Dir(resumableFile(cfg)), 0o700)
-	os.WriteFile(resumableFile(cfg), []byte(`[{"claude_id":"kept","seen":["x"]},{"claude_id":"../b"}]`), 0o600)
+	c.write(saved{Conv: "s1", Owner: "s1", ClaudeID: "kept", Seen: []string{"x"}})
+	os.WriteFile(legacyFile(cfg), []byte(`[{"conv":"s2/a","claude_id":"old","seen":["x"]},{"conv":"s2/b","claude_id":"../b"}]`), 0o600)
 	if err := Sweep(cfg); err != nil {
 		t.Fatal(err)
 	}
-	for f, want := range map[string]bool{"kept.jsonl": true, "kept/sub": true, "gone.jsonl": false, "gone": false, "b.jsonl": false} {
+	for f, want := range map[string]bool{"kept.jsonl": true, "kept/sub": true, "old.jsonl": true, "gone.jsonl": false, "gone": false, "b.jsonl": false} {
 		if _, err := os.Stat(filepath.Join(project, f)); (err == nil) != want {
 			t.Errorf("%s kept = %v, want %v", f, err == nil, want)
 		}
+	}
+
+	// A file Sweep cannot read may name a transcript: it keeps them all.
+	os.WriteFile(filepath.Join(conversationsDir(cfg), "bad.json"), []byte("{"), 0o600)
+	if err := Sweep(cfg); err == nil {
+		t.Error("Sweep took a broken file")
+	}
+	if _, err := os.Stat(filepath.Join(project, "kept.jsonl")); err != nil {
+		t.Errorf("kept.jsonl is gone: %v", err)
 	}
 
 	// Without Claude, nothing is kept.
@@ -192,7 +202,9 @@ func TestTranscripts(t *testing.T) {
 	if err := Sweep(cfg); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Stat(filepath.Join(ConfigDir(cfg), "projects")); !os.IsNotExist(err) {
-		t.Errorf("projects is kept: %v", err)
+	for _, path := range []string{filepath.Join(ConfigDir(cfg), "projects"), conversationsDir(cfg), legacyFile(cfg)} {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Errorf("%s is kept: %v", path, err)
+		}
 	}
 }
