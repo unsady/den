@@ -16,6 +16,8 @@ release notes.
 
 - With a Claude subscription, a reply you stop and a first message while den fetches a new Claude Code no longer start Claude over with a retelling of the chat: it goes on from where it was, and knows you stopped it.
 
+- With a Claude subscription, a chat stays one Claude conversation: switching models, a pause, a restart of den or a failed turn go on from where it was, never from a retelling. /compact and the compact button have Claude compact the chat itself. A chat Claude can no longer continue says so and asks for a new one.
+
 - With a Claude subscription, a message sent while den fetches a new Claude Code waits for the download instead of failing on a slow network.
 
 - A job that sends nothing but changed the memory shows "Memory updated" with what it changed in the apps, without a notification.
