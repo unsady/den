@@ -156,7 +156,7 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 				req.Draft("")
 			}
 			if req.Progress != nil {
-				req.Progress(stepLine(ev))
+				req.Progress(step(ev))
 			}
 			if said != "" && req.Said != nil {
 				req.Said(said)
@@ -413,24 +413,27 @@ func (a *Agent) stderrText() string {
 	return a.stderr.String()
 }
 
-// stepLine says a tool call as a step line, such as
-// "Running ls -la" or "Reading notes/todo.md", for the chat's progress.
-func stepLine(ev acp.Event) string {
+// step says a tool call as a step, with a line such as "Running ls -la" or
+// "Reading notes/todo.md", for the chat's progress.
+func step(ev acp.Event) Step {
 	var call struct {
 		Input struct {
-			Command string `json:"command"`
-			Path    string `json:"path"`
-			URL     string `json:"url"`
-			Query   string `json:"query"`
+			Command     string `json:"command"`
+			Path        string `json:"path"`
+			URL         string `json:"url"`
+			Query       string `json:"query"`
+			Description string `json:"description"`
 		} `json:"rawInput"`
 	}
 	_ = json.Unmarshal(ev.Raw, &call)
 
 	in := call.Input
+	s := Step{Line: ev.Title, Description: strings.TrimSpace(in.Description)}
 	for _, arg := range []string{in.Command, in.Path, in.URL, in.Query} {
 		if arg != "" {
-			return ev.Title + " " + arg
+			s.Line = ev.Title + " " + arg
+			break
 		}
 	}
-	return ev.Title
+	return s
 }

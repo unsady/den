@@ -7,18 +7,22 @@ import (
 	"github.com/unsady/den/internal/acp"
 )
 
-func TestStepLine(t *testing.T) {
-	cases := []struct{ raw, title, want string }{
-		{`{"rawInput":{"command":"ls -la"}}`, "Running", "Running ls -la"},
-		{`{"rawInput":{"path":"notes/todo.md"}}`, "Reading", "Reading notes/todo.md"},
-		{`{"rawInput":{"url":"https://example.com"}}`, "Fetching", "Fetching https://example.com"},
-		{`{"rawInput":{"query":"flights"}}`, "Searching", "Searching flights"},
-		{`{}`, "Thinking", "Thinking"},
+func TestStep(t *testing.T) {
+	cases := []struct {
+		raw, title string
+		want       Step
+	}{
+		{`{"rawInput":{"command":"ls -la"}}`, "Running", Step{Line: "Running ls -la"}},
+		{`{"rawInput":{"command":"git commit -am x","description":" Saving notes "}}`, "Running", Step{Line: "Running git commit -am x", Description: "Saving notes"}},
+		{`{"rawInput":{"path":"notes/todo.md"}}`, "Reading", Step{Line: "Reading notes/todo.md"}},
+		{`{"rawInput":{"url":"https://example.com"}}`, "Fetching", Step{Line: "Fetching https://example.com"}},
+		{`{"rawInput":{"query":"flights"}}`, "Searching", Step{Line: "Searching flights"}},
+		{`{}`, "Thinking", Step{Line: "Thinking"}},
 	}
 	for _, c := range cases {
 		ev := acp.Event{Title: c.title, Raw: json.RawMessage(c.raw)}
-		if got := stepLine(ev); got != c.want {
-			t.Errorf("stepLine(%s) = %q, want %q", c.raw, got, c.want)
+		if got := step(ev); got != c.want {
+			t.Errorf("step(%s) = %+v, want %+v", c.raw, got, c.want)
 		}
 	}
 }

@@ -1,6 +1,10 @@
 package chat
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/unsady/den/internal/runner"
+)
 
 func TestStep(t *testing.T) {
 	for _, c := range []struct{ line, want string }{
@@ -65,6 +69,20 @@ func TestStep(t *testing.T) {
 	} {
 		if got, ok := step(line); ok {
 			t.Errorf("step(%q) = %q, want it dropped", line, got)
+		}
+	}
+}
+
+func TestLabel(t *testing.T) {
+	for _, c := range []struct {
+		step runner.Step
+		want string
+	}{
+		{runner.Step{Line: "Running git commit -am x", Description: "Saving notes"}, "Saving notes"},
+		{runner.Step{Line: "Running git commit -am x"}, "Running git"},
+	} {
+		if got, ok := label(c.step); !ok || got != c.want {
+			t.Errorf("label(%+v) = %q, %v; want %q", c.step, got, ok, c.want)
 		}
 	}
 }

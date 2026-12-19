@@ -6,6 +6,8 @@ import (
 	"path"
 	"regexp"
 	"strings"
+
+	"github.com/unsady/den/internal/runner"
 )
 
 // The agent reports each step it takes as a line such as "Running ls -la"
@@ -42,6 +44,15 @@ var helpers = map[string]bool{
 	"sleep": true, "cd": true, "export": true, "set": true, "mkdir": true,
 	"true": true, ":": true, "source": true, ".": true, "umask": true,
 	"echo": true, "printf": true,
+}
+
+// label says a step for the chat: as the agent described it, or else by
+// the line fx wrote for it.
+func label(s runner.Step) (string, bool) {
+	if s.Description != "" {
+		return clipRunes(s.Description, 60), true
+	}
+	return step(s.Line)
 }
 
 // step turns a line fx wrote into a short step for the chat, or reports

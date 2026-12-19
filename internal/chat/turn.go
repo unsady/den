@@ -403,16 +403,16 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 		Effort:   t.choice.Effort,
 		Resume:   session,
 		Images:   t.images,
-		Progress: func(line string) {
+		Progress: func(s runner.Step) {
 			stepped.Store(true)
-			if text, ok := step(line); ok {
+			if text, ok := label(s); ok {
 				c.step(session, text)
 			}
 			if t.own {
 				return
 			}
 			select {
-			case steps <- progress{line: line}:
+			case steps <- progress{step: s}:
 			default:
 			}
 		},

@@ -53,9 +53,9 @@ RUN arch=$(uname -m); \
 # them, so den runs fx code that upstream released.
 # A Linux fx at build/fx, such as one built from an fx checkout, takes its
 # place.
-ARG FX_VERSION=v0.0.20-den.1
-ARG FX_SHA256_AARCH64=566602a41be37640e88a2b243b57a05dc70ce0c4e878974e02a11779d998187c
-ARG FX_SHA256_X86_64=965f588adff1e7fe2430b7c8b440c1953d4b98a2c4ad83b55b6984f1134b1729
+ARG FX_VERSION=v0.0.20-den.3
+ARG FX_SHA256_AARCH64=dee79668d9a33afb85ccf6e76dde5d1419b7ec743b4e7192f6d6908bb21dd571
+ARG FX_SHA256_X86_64=d106e6bd8b52294686448d9e5692df9a3c093579a0bf01467db09a1dd70b2eb4
 COPY build/ /tmp/build/
 RUN if [ -f /tmp/build/fx ]; then \
         cp /tmp/build/fx /fx; \
