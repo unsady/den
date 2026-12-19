@@ -82,19 +82,30 @@ type Proxy struct {
 	transport http.RoundTripper
 
 	mu sync.Mutex
-	// mine are the branches the agent created, as owner/repo:branch.
-	mine map[string]bool
+	// mine are the branches the agent created, as owner/repo:branch, and
+	// broken why their file could not be read: den then keeps it as it is.
+	mine   map[string]bool
+	broken error
 }
 
 func New(cfg config.Config, later Later) *Proxy {
 	p := &Proxy{cfg: cfg, later: later, upstream: "https://github.com", api: "https://api.github.com", mine: map[string]bool{}}
-	data, err := os.ReadFile(filepath.Join(cfg.State, branchesFile))
+	path := filepath.Join(cfg.State, branchesFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return p
+	}
+	var list []string
 	if err == nil {
-		var list []string
-		json.Unmarshal(data, &list)
-		for _, b := range list {
-			p.mine[b] = true
-		}
+		err = json.Unmarshal(data, &list)
+	}
+	if err != nil {
+		p.broken = fmt.Errorf("reading the agent's branches in %s: %w", path, err)
+		log.Printf("git: %v", p.broken)
+		return p
+	}
+	for _, b := range list {
+		p.mine[b] = true
 	}
 	return p
 }
@@ -477,6 +488,11 @@ func pktLines(data []byte) ([][]byte, error) {
 }
 
 func (p *Proxy) save() {
+	if p.broken != nil {
+		// Saving over branches it cannot read would lose them.
+		log.Printf("git: not keeping the agent's branches: %v", p.broken)
+		return
+	}
 	var list []string
 	for b := range p.mine {
 		list = append(list, b)

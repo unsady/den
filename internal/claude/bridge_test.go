@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -186,8 +187,14 @@ func fake(scenario string) {
 	}()
 
 	for line := range turns {
+		if bytes.Contains(line, []byte(`"content":"/compact"`)) {
+			out(map[string]any{"type": "system", "subtype": "status", "status": "compacting"})
+			out(map[string]any{"type": "system", "subtype": "compact_boundary"})
+			result(scenario == "compact-fails", "")
+			continue
+		}
 		switch scenario {
-		case "text":
+		case "text", "compact-fails":
 			start()
 			if bytes.Contains(line, []byte("slowly")) {
 				// The reply stays unfinished until den ends claude.
@@ -237,6 +244,11 @@ type harness struct {
 	c   *Claude
 	srv *httptest.Server
 	log string
+	// session is the fx session the requests name, and from how many
+	// messages they leave out.
+	session string
+	from    int
+	model   string
 }
 
 func setup(t *testing.T, scenario string) *harness {
@@ -250,7 +262,7 @@ func setup(t *testing.T, scenario string) *harness {
 	if err != nil {
 		t.Fatal(err)
 	}
-	h := &harness{t: t, c: c, log: filepath.Join(t.TempDir(), "fake.log")}
+	h := &harness{t: t, c: c, log: filepath.Join(t.TempDir(), "fake.log"), session: "conv", model: "sonnet"}
 	c.bin = filepath.Join(t.TempDir(), "claude")
 	script := fmt.Sprintf("#!/bin/sh\nDEN_FAKE_CLAUDE='%s' DEN_FAKE_LOG='%s' exec '%s' \"$@\"\n", scenario, h.log, exe)
 	if err := os.WriteFile(c.bin, []byte(script), 0o700); err != nil {
@@ -260,7 +272,7 @@ func setup(t *testing.T, scenario string) *harness {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/claude/chat/completions", func(w http.ResponseWriter, r *http.Request) {
 		body, _ := io.ReadAll(r.Body)
-		c.Chat(w, r, body, "conv")
+		c.Chat(w, r, body)
 	})
 	mux.HandleFunc("/claude-mcp/", func(w http.ResponseWriter, r *http.Request) {
 		c.MCP(w, r, strings.TrimPrefix(r.URL.Path, "/claude-mcp/"))
@@ -268,11 +280,21 @@ func setup(t *testing.T, scenario string) *harness {
 	h.srv = httptest.NewServer(mux)
 	t.Cleanup(h.srv.Close)
 	// Closing the server waits for the MCP calls that wait for fx.
+	// The processes keep their conversations as they end, which must be
+	// done before the state goes.
 	t.Cleanup(func() {
 		c.bridge.mu.Lock()
-		defer c.bridge.mu.Unlock()
+		var live []*session
 		for _, s := range c.bridge.sessions {
 			s.stop()
+			live = append(live, s)
+		}
+		c.bridge.mu.Unlock()
+		for _, s := range live {
+			select {
+			case <-s.exited:
+			case <-time.After(5 * time.Second):
+			}
 		}
 	})
 	c.base = h.srv.URL
@@ -288,13 +310,20 @@ func (h *harness) ask(stream bool, messages ...map[string]any) (int, string) {
 // askAt asks at an effort level.
 func (h *harness) askAt(effort string, stream bool, messages ...map[string]any) (int, string) {
 	h.t.Helper()
-	body, _ := json.Marshal(map[string]any{
-		"model": "sonnet", "stream": stream, "messages": messages, "reasoning_effort": effort,
+	req := map[string]any{
+		"model": h.model, "stream": stream, "messages": messages, "reasoning_effort": effort,
 		"tools": []any{map[string]any{"type": "function", "function": map[string]any{
 			"name": "lookup", "description": "Look a key up.",
 			"parameters": map[string]any{"type": "object", "properties": map[string]any{"key": map[string]string{"type": "string"}}},
 		}}},
-	})
+	}
+	if h.session != "" {
+		req["session"] = h.session
+	}
+	if h.from > 0 {
+		req["from"] = h.from
+	}
+	body, _ := json.Marshal(req)
 	resp, err := http.Post(h.srv.URL+"/claude/chat/completions", "application/json", bytes.NewReader(body))
 	if err != nil {
 		h.t.Fatal(err)
@@ -613,6 +642,7 @@ func TestNotLoggedIn(t *testing.T) {
 	h := setup(t, "error")
 
 	for _, stream := range []bool{true, false} {
+		h.session = fmt.Sprint("conv-", stream)
 		status, body := h.ask(stream, user("hi"))
 		if status != http.StatusBadGateway || !strings.Contains(body, "Not logged in") {
 			t.Errorf("stream=%v: status %d: %s", stream, status, body)
@@ -629,7 +659,7 @@ func TestRefusal(t *testing.T) {
 	}
 }
 
-func TestUnmatchedHistoryStartsOver(t *testing.T) {
+func TestUnmatchedHistoryFails(t *testing.T) {
 	h := setup(t, "tool")
 
 	_, body := h.ask(true, user("what is alpha?"))
@@ -637,49 +667,28 @@ func TestUnmatchedHistoryStartsOver(t *testing.T) {
 		t.Fatalf("first answer = %+v", first)
 	}
 
-	// The history is not the one claude has: fx edited or compacted it.
-	_, body = h.ask(true, user("q1"), map[string]any{"role": "assistant", "content": "a1"}, user("q2"))
-	if second := parse(t, body); second.finish != "tool_calls" {
-		t.Fatalf("second answer = %+v", second)
+	// The history is not the one claude has: claude takes no other.
+	status, body := h.ask(true, user("q1"), map[string]any{"role": "assistant", "content": "a1"}, user("q2"))
+	if status != http.StatusConflict || !strings.Contains(body, "cannot continue this conversation") {
+		t.Fatalf("status %d: %s", status, body)
 	}
-
-	log := h.waitLog("<conversation-checkpoint>")
-	for _, want := range []string{`user: q1\nassistant: a1\n</conversation-checkpoint>\nq2`, "interrupt"} {
-		if !strings.Contains(log, want) {
-			// The old process logs the interrupt a moment later.
-			log = h.waitLog(want)
-		}
-	}
-	if n := strings.Count(log, "start\n"); n != 2 {
-		t.Errorf("%d processes started, want 2", n)
-	}
-	h.c.bridge.mu.Lock()
-	n := len(h.c.bridge.sessions)
-	h.c.bridge.mu.Unlock()
-	if n != 1 {
-		t.Errorf("%d sessions, want only the new one", n)
+	if log := h.waitLog("interrupt"); strings.Count(log, "start\n") != 1 {
+		t.Errorf("a process started for the other history:\n%s", log)
 	}
 }
 
-func TestOpening(t *testing.T) {
-	calls := []toolCall{{ID: "c1"}}
-	calls[0].Function.Name, calls[0].Function.Arguments = "lookup", `{"key":"a"}`
-	call := message{Role: "assistant", ToolCalls: calls}
-	cases := []struct {
-		name string
-		msgs []message
-		want string
-	}{
-		{"first", []message{{Role: "user", Content: json.RawMessage(`"hi"`)}}, "hi"},
-		{"ends in a result", []message{
-			{Role: "user", Content: json.RawMessage(`"q"`)}, call,
-			{Role: "tool", ToolCallID: "c1", Content: json.RawMessage(`"A"`)},
-		}, "<conversation-checkpoint>\nuser: q\nassistant called tool lookup({\"key\":\"a\"}) -> result: A\n</conversation-checkpoint>\nContinue from the last tool result."},
+// A conversation that did not start here gets no process: claude cannot
+// take its history.
+func TestForeignHistoryFails(t *testing.T) {
+	h := setup(t, "text")
+
+	status, body := h.ask(true, user("hi"), assistant("Hello"), user("again"))
+	if status != http.StatusConflict {
+		t.Fatalf("status %d: %s", status, body)
 	}
-	for _, tc := range cases {
-		if got := opening(tc.msgs).text; got != tc.want {
-			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
-		}
+	h.session = ""
+	if status, body := h.ask(true, user("hi"), assistant("Hello"), user("again")); status != http.StatusConflict {
+		t.Fatalf("a request of its own: status %d: %s", status, body)
 	}
 }
 
@@ -754,7 +763,7 @@ func TestInterruptedTurnResumes(t *testing.T) {
 	h := setup(t, "text")
 
 	ctx, cancel := context.WithCancel(context.Background())
-	body, _ := json.Marshal(map[string]any{"model": "sonnet", "stream": true, "messages": []any{user("answer slowly")},
+	body, _ := json.Marshal(map[string]any{"model": "sonnet", "stream": true, "messages": []any{user("answer slowly")}, "session": "conv",
 		"tools": []any{map[string]any{"type": "function", "function": map[string]any{"name": "lookup"}}}})
 	req, _ := http.NewRequestWithContext(ctx, "POST", h.srv.URL+"/claude/chat/completions", bytes.NewReader(body))
 	done := make(chan struct{})
@@ -802,10 +811,10 @@ func TestResumeStaysInItsConversation(t *testing.T) {
 
 	msgs := []message{hi, again}
 	fps := []string{fingerprint(hi), fingerprint(again)}
-	if cs, _ := c.reopen(msgs, fps, "b", "sonnet"); cs != nil {
+	if cs, _, _ := c.reopen(msgs, fps, "b"); cs != nil {
 		t.Errorf("another conversation took the session")
 	}
-	if cs, tail := c.reopen(msgs, fps, "a", "sonnet"); cs == nil || len(tail) != 1 {
+	if cs, tail, _ := c.reopen(msgs, fps, "a"); cs == nil || len(tail) != 1 {
 		t.Errorf("its conversation did not take it: %v, %v", cs, tail)
 	}
 }
@@ -880,7 +889,7 @@ func TestStopWhileInstalling(t *testing.T) {
 	r := httptest.NewRequestWithContext(ctx, http.MethodPost, "/claude/chat/completions", bytes.NewReader(body))
 	done := make(chan struct{})
 	go func() {
-		h.c.Chat(httptest.NewRecorder(), r, body, "conv")
+		h.c.Chat(httptest.NewRecorder(), r, body)
 		close(done)
 	}()
 	time.Sleep(50 * time.Millisecond)
@@ -950,6 +959,7 @@ func TestLimitClosesTheOldest(t *testing.T) {
 	h.c.bridge.max = 1
 
 	h.say(user("one"))
+	h.session = "conv2"
 	h.say(user("two"))
 
 	if s, c := h.counts(); s != 1 || c != 1 {
@@ -1009,9 +1019,9 @@ func TestNoMemoryRefusesAProcessOverTheLimit(t *testing.T) {
 	}
 	h.c.bridge.mu.Unlock()
 
-	body, _ := json.Marshal(map[string]any{"model": "sonnet", "messages": []any{map[string]any{"role": "user", "content": "other"}}})
+	body, _ := json.Marshal(map[string]any{"model": "sonnet", "messages": []any{map[string]any{"role": "user", "content": "other"}}, "session": "conv2"})
 	rec := httptest.NewRecorder()
-	h.c.Chat(rec, httptest.NewRequest("POST", "/", bytes.NewReader(body)), body, "conv2")
+	h.c.Chat(rec, httptest.NewRequest("POST", "/", bytes.NewReader(body)), body)
 	if rec.Code != http.StatusTooManyRequests || rec.Header().Get("Retry-After") != "30" {
 		t.Errorf("got %d, Retry-After %q, want 429 and 30", rec.Code, rec.Header().Get("Retry-After"))
 	}
@@ -1021,7 +1031,7 @@ func TestNoMemoryRefusesAProcessOverTheLimit(t *testing.T) {
 
 	free = minFree
 	rec = httptest.NewRecorder()
-	h.c.Chat(rec, httptest.NewRequest("POST", "/", bytes.NewReader(body)), body, "conv2")
+	h.c.Chat(rec, httptest.NewRequest("POST", "/", bytes.NewReader(body)), body)
 	if rec.Code != http.StatusOK {
 		t.Errorf("with room, got %d: %s", rec.Code, rec.Body)
 	}
@@ -1036,6 +1046,7 @@ func TestIdleProcessClosesWithoutMemoryCheck(t *testing.T) {
 	h.c.bridge.free = func() (int64, bool) { t.Error("memory checked although a process could close"); return 0, true }
 
 	h.say(user("one"))
+	h.session = "conv2"
 	h.say(user("two"))
 }
 
@@ -1057,33 +1068,36 @@ func TestInactiveFile(t *testing.T) {
 	}
 }
 
+// fakeTranscript writes the transcript the real claude keeps and the fake
+// does not.
+func fakeTranscript(t *testing.T, c *Claude, claudeID string) {
+	t.Helper()
+	transcript := filepath.Join(ConfigDir(c.cfg), "projects", "work", claudeID+".jsonl")
+	os.MkdirAll(filepath.Dir(transcript), 0o700)
+	if err := os.WriteFile(transcript, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestRestartResumes(t *testing.T) {
 	h := setup(t, "text")
 
 	h.say(user("hi"))
-	if err := h.c.Close(); err != nil {
-		t.Fatal(err)
+	// den stops without Close: the conversation was kept after the turn.
+	kept, err := readConversations(h.c.cfg)
+	if err != nil || len(kept) != 1 || kept[0].Conv != "conv" || kept[0].Owner != "conv" {
+		t.Fatalf("kept %+v, %v", kept, err)
 	}
-	if s, c := h.counts(); s != 0 || c != 1 {
-		t.Fatalf("%d live, %d closed after Close, want 0 and 1", s, c)
-	}
-	// The fake claude keeps no transcript; the real one does.
-	kept := readResumable(h.c.cfg)
-	if len(kept) != 1 {
-		t.Fatalf("kept %+v", kept)
-	}
-	transcript := filepath.Join(ConfigDir(h.c.cfg), "projects", "work", kept[0].ClaudeID+".jsonl")
-	os.MkdirAll(filepath.Dir(transcript), 0o700)
-	os.WriteFile(transcript, nil, 0o600)
+	fakeTranscript(t, h.c, kept[0].ClaudeID)
 
 	// den starts again: the bridge knows nothing until Restore.
 	h.c.bridge.mu.Lock()
-	h.c.bridge.closed, h.c.bridge.closing = nil, false
+	for _, s := range h.c.bridge.sessions {
+		s.stop()
+	}
+	h.c.bridge.sessions, h.c.bridge.closed = nil, nil
 	h.c.bridge.mu.Unlock()
 	h.c.Restore()
-	if _, err := os.Stat(resumableFile(h.c.cfg)); !os.IsNotExist(err) {
-		t.Errorf("the file stayed after Restore: %v", err)
-	}
 
 	h.say(user("hi"), assistant("Hello"), user("again"))
 	log := h.waitLog(`"content":"again"`)
@@ -1092,8 +1106,122 @@ func TestRestartResumes(t *testing.T) {
 	if n := strings.Count(log, "start\n"); n != 2 || !strings.Contains(log, "--resume "+sid) {
 		t.Errorf("want a second process resumed from %q:\n%s", sid, log)
 	}
-	if strings.Contains(log, "conversation-checkpoint") {
-		t.Errorf("the conversation was retold:\n%s", log)
+}
+
+// A conversation whose transcript is gone fails rather than starts over.
+func TestLostTranscriptFails(t *testing.T) {
+	h := setup(t, "text")
+
+	h.say(user("hi"))
+	h.c.bridge.mu.Lock()
+	for _, s := range h.c.bridge.sessions {
+		s.stop()
+	}
+	h.c.bridge.sessions, h.c.bridge.closed = nil, nil
+	h.c.bridge.mu.Unlock()
+	h.c.Restore()
+
+	if status, body := h.ask(true, user("hi"), assistant("Hello"), user("again")); status != http.StatusConflict {
+		t.Errorf("status %d: %s", status, body)
+	}
+}
+
+// fx leaves out the messages claude took: the bridge knows them by their
+// fingerprints.
+func TestLeftOutMessages(t *testing.T) {
+	h := setup(t, "text")
+
+	h.say(system("be brief"), user("hi"))
+	h.from = 1
+	h.say(system("be brief"), assistant("Hello"), user("again"))
+	log := h.waitLog(`"content":"again"`)
+	if n := strings.Count(log, "start\n"); n != 1 {
+		t.Errorf("%d processes started, want 1:\n%s", n, log)
+	}
+
+	// More than claude took is a gap.
+	h.from = 9
+	if status, body := h.ask(true, system("be brief"), user("more")); status != http.StatusConflict {
+		t.Errorf("status %d: %s", status, body)
+	}
+	// So is a conversation the bridge does not know.
+	h.session, h.from = "other", 1
+	if status, body := h.ask(true, user("more")); status != http.StatusConflict {
+		t.Errorf("status %d: %s", status, body)
+	}
+}
+
+func TestModelChangeResumes(t *testing.T) {
+	h := setup(t, "text")
+
+	h.say(user("hi"))
+	h.model = "opus"
+	h.say(user("hi"), assistant("Hello"), user("again"))
+
+	log := h.waitLog(`"content":"again"`)
+	if n := strings.Count(log, "start\n"); n != 2 || !strings.Contains(log, "--model opus --resume ") {
+		t.Errorf("want a second process on opus with --resume:\n%s", log)
+	}
+}
+
+func TestUnknownEffortFails(t *testing.T) {
+	h := setup(t, "text")
+	if status, body := h.askAt("extreme", true, user("hi")); status != http.StatusBadRequest {
+		t.Errorf("status %d: %s", status, body)
+	}
+}
+
+func TestUnknownPartFails(t *testing.T) {
+	h := setup(t, "text")
+	file := map[string]any{"role": "user", "content": []any{map[string]any{"type": "file", "file": map[string]any{"file_data": "x"}}}}
+	if status, body := h.ask(true, file); status != http.StatusBadRequest || !strings.Contains(body, `"file" part`) {
+		t.Errorf("status %d: %s", status, body)
+	}
+}
+
+// A failed user turn is taken again when fx repeats it, in the same
+// process.
+func TestFailedTurnIsTakenAgain(t *testing.T) {
+	h := setup(t, "refusal")
+
+	h.ask(true, user("hi"))
+	if s, _ := h.counts(); s != 1 {
+		t.Fatalf("%d live, want the process kept", s)
+	}
+	if status, body := h.ask(true, user("hi")); status != 200 {
+		t.Errorf("a repeat: status %d: %s", status, body)
+	}
+	log := h.waitLog("start\n")
+	for range 50 {
+		if strings.Count(log, `"content":"hi"`) == 2 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+		data, _ := os.ReadFile(h.log)
+		log = string(data)
+	}
+	if strings.Count(log, "start\n") != 1 || strings.Count(log, `"content":"hi"`) != 2 {
+		t.Errorf("want the turn again in one process:\n%s", log)
+	}
+}
+
+// A conversation an older den kept is taken by the request it begins.
+func TestLegacyConversationIsAdopted(t *testing.T) {
+	h := setup(t, "text")
+	hi := message{Role: "user", Content: json.RawMessage(`"hi"`)}
+	hello := message{Role: "assistant", Content: json.RawMessage(`"Hello"`)}
+	os.MkdirAll(filepath.Dir(legacyFile(h.c.cfg)), 0o700)
+	data, _ := json.Marshal([]saved{{Conv: "conv/abc", Model: "sonnet", ClaudeID: "old", Seen: []string{fingerprint(hi)}, Echo: fingerprint(hello)}})
+	os.WriteFile(legacyFile(h.c.cfg), data, 0o600)
+	fakeTranscript(t, h.c, "old")
+	h.c.Restore()
+
+	h.say(user("hi"), assistant("Hello"), user("again"))
+	if log := h.waitLog(`"content":"again"`); !strings.Contains(log, "--resume old") {
+		t.Errorf("want the old conversation resumed:\n%s", log)
+	}
+	if _, err := os.Stat(legacyFile(h.c.cfg)); !os.IsNotExist(err) {
+		t.Errorf("the old file stayed: %v", err)
 	}
 }
 
@@ -1111,24 +1239,115 @@ func TestForgetSession(t *testing.T) {
 	c := withState(t)
 	project := filepath.Join(ConfigDir(c.cfg), "projects", "work")
 	os.MkdirAll(project, 0o700)
-	for _, id := range []string{"x1", "y1"} {
+	for _, id := range []string{"x1", "x2", "y1"} {
 		os.WriteFile(filepath.Join(project, id+".jsonl"), nil, 0o600)
 	}
 	ended := make(chan struct{})
 	close(ended)
 	c.bridge.closed = []*closedSession{
-		{conv: "x/c1", model: "sonnet", claudeID: "x1", exited: ended},
-		{conv: "xy/c1", model: "sonnet", claudeID: "y1", exited: ended},
+		{conv: "x", owner: "x", model: "sonnet", claudeID: "x1", exited: ended},
+		{conv: "child", owner: "x", model: "sonnet", claudeID: "x2", exited: ended},
+		{conv: "xy", owner: "xy", model: "sonnet", claudeID: "y1", exited: ended},
+	}
+	for _, cs := range c.bridge.closed {
+		c.keep(cs)
 	}
 
 	c.ForgetSession("x")
 	if len(c.bridge.closed) != 1 || c.bridge.closed[0].claudeID != "y1" {
 		t.Errorf("closed %+v, want only y1", c.bridge.closed)
 	}
-	if _, err := os.Stat(filepath.Join(project, "x1.jsonl")); !os.IsNotExist(err) {
-		t.Errorf("x1's transcript is kept: %v", err)
+	for _, id := range []string{"x1", "x2"} {
+		if _, err := os.Stat(filepath.Join(project, id+".jsonl")); !os.IsNotExist(err) {
+			t.Errorf("%s's transcript is kept: %v", id, err)
+		}
 	}
 	if _, err := os.Stat(filepath.Join(project, "y1.jsonl")); err != nil {
 		t.Errorf("y1's transcript is gone: %v", err)
+	}
+	if kept, _ := readConversations(c.cfg); len(kept) != 1 || kept[0].Conv != "xy" {
+		t.Errorf("kept %+v, want only xy", kept)
+	}
+}
+
+func TestCompactIdleProcess(t *testing.T) {
+	h := setup(t, "text")
+
+	h.say(user("hi"))
+	scheduled, err := h.c.Compact("conv")
+	if err != nil || scheduled {
+		t.Fatalf("scheduled %v, %v", scheduled, err)
+	}
+	h.waitLog(`"content":"/compact"`)
+
+	// The process takes its next turn as before.
+	h.say(user("hi"), assistant("Hello"), user("again"))
+	if log := h.waitLog(`"content":"again"`); strings.Count(log, "start\n") != 1 || strings.Count(log, "/compact") != 1 {
+		t.Errorf("want one process and one compaction:\n%s", log)
+	}
+}
+
+// A conversation without a live process compacts before its next turn,
+// after a restart too.
+func TestCompactClosedBeforeNextTurn(t *testing.T) {
+	h := setup(t, "text")
+	h.c.bridge.idle = 50 * time.Millisecond
+
+	h.say(user("hi"))
+	for range 100 {
+		if s, c := h.counts(); s == 0 && c == 1 {
+			break
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	scheduled, err := h.c.Compact("conv")
+	if err != nil || !scheduled {
+		t.Fatalf("scheduled %v, %v", scheduled, err)
+	}
+	if kept, _ := readConversations(h.c.cfg); len(kept) != 1 || !kept[0].Compact {
+		t.Errorf("kept %+v, want the compaction due", kept)
+	}
+
+	h.say(user("hi"), assistant("Hello"), user("again"))
+	log := h.waitLog(`"content":"again"`)
+	if i, j := strings.Index(log, "/compact"), strings.Index(log, `"content":"again"`); i < 0 || i > j {
+		t.Errorf("want the compaction before the turn:\n%s", log)
+	}
+	if kept, _ := readConversations(h.c.cfg); len(kept) != 1 || kept[0].Compact {
+		t.Errorf("kept %+v, want the compaction done", kept)
+	}
+}
+
+// A compaction that fails fails the turn and leaves claude where it was.
+func TestCompactFailureFailsTheTurn(t *testing.T) {
+	h := setup(t, "compact-fails")
+
+	h.ask(true, user("hi"))
+	h.c.bridge.mu.Lock()
+	for _, s := range h.c.bridge.sessions {
+		s.mu.Lock()
+		s.compact = true
+		s.mu.Unlock()
+	}
+	h.c.bridge.mu.Unlock()
+
+	if status, body := h.ask(true, user("hi"), assistant("Hello"), user("again")); status != http.StatusBadGateway || !strings.Contains(body, "could not compact") {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	h.c.bridge.mu.Lock()
+	for _, s := range h.c.bridge.sessions {
+		s.mu.Lock()
+		if len(s.seen) != 1 || s.echo == "" || s.compact || s.busy {
+			t.Errorf("seen %d, compact %v, busy %v: want what claude had, not due, idle", len(s.seen), s.compact, s.busy)
+		}
+		s.mu.Unlock()
+	}
+	h.c.bridge.mu.Unlock()
+}
+
+func TestCompactUnknownSession(t *testing.T) {
+	c := withState(t)
+	if _, err := c.Compact("none"); !errors.Is(err, ErrNoConversation) {
+		t.Errorf("err = %v", err)
 	}
 }

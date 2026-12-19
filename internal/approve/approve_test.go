@@ -406,3 +406,21 @@ func TestLaterAnswersRestartedWhenDenStops(t *testing.T) {
 		t.Errorf("answer = %v, want ErrRestarted", answer)
 	}
 }
+
+// Rules den cannot read allow nothing, and den does not save over them.
+func TestBrokenRules(t *testing.T) {
+	dir := t.TempDir()
+	a := New(config.Config{Secrets: dir, State: dir})
+	path := filepath.Join(dir, rulesFile)
+	os.WriteFile(path, []byte(`[{"key":"fetch a"`), 0o600)
+
+	if a.allowed("fetch a") {
+		t.Error("a broken rule allowed an action")
+	}
+	if err := a.allow("fetch b", "b", ""); err == nil {
+		t.Error("a rule was added over broken rules")
+	}
+	if data, _ := os.ReadFile(path); string(data) != `[{"key":"fetch a"` {
+		t.Errorf("the rules changed: %s", data)
+	}
+}

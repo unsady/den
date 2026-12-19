@@ -85,6 +85,10 @@ type Daemon interface {
 	Rules() []approve.Rule
 	Forget(id string) (approve.Rule, bool)
 	Actions(since time.Time) []approve.Action
+	// CompactClaude has Claude compact the conversation of a session on
+	// Claude, which fx does not compact: at once, or before its next turn,
+	// which scheduled says.
+	CompactClaude(session string) (scheduled bool, err error)
 }
 
 func help() string {

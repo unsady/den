@@ -380,6 +380,10 @@ func (a *Agent) open(ctx context.Context, req Request) (conn *acp.Conn, session 
 	if session != "" {
 		err = conn.Resume(ctx, session, a.cfg.Space)
 	}
+	if acp.NotFound(err) && req.Answered {
+		conn.Close()
+		return nil, "", false, fmt.Errorf("fx has lost session %s, which den keeps replies of: start a new chat", session)
+	}
 	// A session den named before its first turn is not saved yet.
 	if session == "" || acp.NotFound(err) {
 		// fx reads ~/.fx/AGENTS.md when a session starts, so a new one gets the

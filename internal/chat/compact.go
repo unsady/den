@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/unsady/den/internal/acp"
+	"github.com/unsady/den/internal/claude"
 	"github.com/unsady/den/internal/events"
 	"github.com/unsady/den/internal/runner"
 	"github.com/unsady/den/internal/store"
@@ -60,6 +61,11 @@ func (c *Chat) Compact(ctx context.Context, session string) error {
 	return nil
 }
 
+// notice ends a compaction that did not run now, with what the user is told.
+type notice string
+
+func (n notice) Error() string { return string(n) }
+
 // ErrUnknown is Compact's error for a session fx has not saved.
 var ErrUnknown = errors.New("no such session")
 
@@ -91,6 +97,10 @@ func compactFailure(err error) (why string, refused bool) {
 	var e *acp.Error
 	if errors.As(err, &e) && e.Code == acp.InvalidRequest {
 		return e.Message, true
+	}
+	var n notice
+	if errors.As(err, &n) {
+		return string(n), true
 	}
 	return "Compacting failed: " + err.Error(), false
 }
@@ -151,8 +161,16 @@ func (c *Chat) squeezeSession(ctx context.Context, session string) (err error) {
 	c.Events.Publish(events.Event{Type: events.Compacting, Session: session})
 	log.Printf("chat: compacting session %s", session)
 	started, before := time.Now(), c.sizeOf(session)
-	err = agent.Compact(turn, runner.Request{Provider: choice.Provider, Model: choice.Model, Effort: choice.Effort, Resume: session})
-	if err != nil {
+	if choice.Provider == claude.Provider {
+		// Claude keeps the conversation and compacts it; fx does not.
+		scheduled, err := c.den.CompactClaude(session)
+		if err != nil {
+			return err
+		}
+		if scheduled {
+			return notice("Claude will compact the session before your next message.")
+		}
+	} else if err = agent.Compact(turn, runner.Request{Provider: choice.Provider, Model: choice.Model, Effort: choice.Effort, Resume: session, Answered: true}); err != nil {
 		return err
 	}
 	c.compacted(session, before)

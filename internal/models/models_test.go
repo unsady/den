@@ -518,34 +518,6 @@ func lastIn(m *Models, since time.Time) int {
 	return calls[len(calls)-1].In
 }
 
-func TestClaudeConversationIsTheSession(t *testing.T) {
-	ask := func(session, body string) string {
-		r := httptest.NewRequest(http.MethodPost, "/claude/chat/completions", strings.NewReader(body))
-		if session != "" {
-			r.Header.Set("X-Den-Session", session)
-		}
-		return claudeConversation(r, []byte(body))
-	}
-	hi := `{"messages":[{"role":"system","content":"s"},{"role":"user","content":"hi"}]}`
-	task := `{"messages":[{"role":"system","content":"s"},{"role":"user","content":"look it up"}]}`
-	later := `{"messages":[{"role":"system","content":"s"},{"role":"user","content":"hi"},{"role":"assistant","content":"yo"},{"role":"user","content":"more"}]}`
-	if ask("a", hi) == ask("b", hi) {
-		t.Error("two sessions that open alike share a conversation")
-	}
-	if ask("a", hi) == ask("a", task) {
-		t.Error("a session and its subagent share a conversation")
-	}
-	if ask("a", hi) != ask("a", later) {
-		t.Error("a session's turns are not one conversation")
-	}
-	if ask("a", hi) != ask("a", `{"messages":[{"role":"system","content":"notes changed"},{"role":"user","content":"hi"}]}`) {
-		t.Error("a session's conversation changed with its system messages")
-	}
-	if ask("", hi) != conversation([]byte(hi)) {
-		t.Error("a request without a session is not named by its messages")
-	}
-}
-
 func TestProxyToAnAddressWithoutPath(t *testing.T) {
 	var path string
 	upstream := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

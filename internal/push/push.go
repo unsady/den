@@ -66,7 +66,11 @@ func Add(cfg config.Config, token string) error {
 	mu.Lock()
 	defer mu.Unlock()
 
-	list := load(cfg)
+	list, err := load(cfg)
+	if err != nil {
+		// Saving over phones it cannot read would lose them.
+		return err
+	}
 	if slices.ContainsFunc(list, func(d device) bool { return d.Token == token }) {
 		return nil
 	}
@@ -88,13 +92,20 @@ func Forget(cfg config.Config) error {
 // mu guards the devices file.
 var mu sync.Mutex
 
-func load(cfg config.Config) []device {
+func load(cfg config.Config) ([]device, error) {
 	var list []device
-	data, err := os.ReadFile(filepath.Join(cfg.State, devicesFile))
-	if err == nil {
-		json.Unmarshal(data, &list)
+	path := filepath.Join(cfg.State, devicesFile)
+	data, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
 	}
-	return list
+	if err == nil {
+		err = json.Unmarshal(data, &list)
+	}
+	if err != nil {
+		return nil, fmt.Errorf("reading the phones in %s: %w", path, err)
+	}
+	return list, nil
 }
 
 func save(cfg config.Config, list []device) error {
@@ -190,8 +201,12 @@ func (p *Pusher) Send(ctx context.Context, n Note) {
 	}
 
 	mu.Lock()
-	list := load(p.cfg)
+	list, err := load(p.cfg)
 	mu.Unlock()
+	if err != nil {
+		log.Printf("push: %v", err)
+		return
+	}
 	if len(list) == 0 {
 		return
 	}
@@ -226,8 +241,13 @@ func (p *Pusher) Send(ctx context.Context, n Note) {
 
 	mu.Lock()
 	defer mu.Unlock()
+	now, err := load(p.cfg)
+	if err != nil {
+		log.Printf("push: %v", err)
+		return
+	}
 	var kept []device
-	for _, d := range load(p.cfg) {
+	for _, d := range now {
 		if gone[d.Token] {
 			continue
 		}

@@ -109,8 +109,10 @@ type Request struct {
 	// Effort, when set, is the model's reasoning effort, such as high.
 	Effort string
 	// Resume continues this session id instead of starting a new session.
-	// An Agent starts the session under this id when fx has none by it.
-	Resume string
+	// An Agent starts the session under this id when fx has none by it,
+	// unless Answered says den keeps a reply of it: fx then lost it.
+	Resume   string
+	Answered bool
 	// Images are attached to the request.
 	Images []string
 	// Progress, when set, receives each step the agent takes, before its

@@ -83,12 +83,7 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 		case <-ctx.Done():
 			// fx went away: the turn is over, whatever claude was doing.
 			// The next turn resumes it, after the request's messages; a
-			// request without tools has no next turn.
-			if len(s.tools) == 0 {
-				s.stop()
-				c.drop(s)
-				return
-			}
+			// request that names no session has no next turn.
 			s.interrupt()
 			s.mu.Lock()
 			s.echo = ""
@@ -135,6 +130,7 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 				ended = true
 				if stop == "tool_use" {
 					s.emit(rep)
+					c.save(s)
 					rep.finish("tool_calls", used)
 					return
 				}
@@ -144,16 +140,14 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 				// The safety classifier stopped claude: fx knows this
 				// finish and says so, where an error would be nameless.
 				log.Printf("claude: %s refused: %s", s.kind(), clip(ev.Result))
+				c.failed(s)
 				rep.finish("content_filter", used)
-				s.stop()
-				c.drop(s)
 				return
 			}
 			if ev.IsError {
 				log.Printf("claude: %s failed: %s", s.kind(), clip(ev.Result))
+				c.failed(s)
 				rep.fail(ev.Result)
-				s.stop()
-				c.drop(s)
 				return
 			}
 			if !ended {
@@ -165,22 +159,33 @@ func (c *Claude) relay(ctx context.Context, s *session, rep *reply) {
 			if stop == "max_tokens" {
 				reason = "length"
 			}
-			if len(s.tools) == 0 {
-				// A request without tools, such as fx naming a session,
-				// is not a conversation: nothing will continue it, and
-				// its process would only take a place.
-				c.drop(s)
-				s.shut()
+			if s.conv == "" {
+				// A request that names no session, such as fx naming
+				// one, is not a conversation: nothing will continue it,
+				// and its process would only take a place.
+				c.retire(s, "answered")
 				rep.finish(reason, used)
 				return
 			}
 			// The process waits for the next turn.
 			s.finish(rep)
+			c.save(s)
 			c.rest(s)
 			rep.finish(reason, used)
 			return
 		}
 	}
+}
+
+// failed ends a turn that claude did not finish. Its transcript keeps the
+// turn, so the conversation goes on from what claude took: a request that
+// repeats the turn fails, and the user's next message continues it.
+func (c *Claude) failed(s *session) {
+	s.mu.Lock()
+	s.endTurn()
+	s.mu.Unlock()
+	c.save(s)
+	c.rest(s)
 }
 
 // kind names s in the log.

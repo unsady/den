@@ -29,9 +29,12 @@ type bridge struct {
 	mu       sync.Mutex
 	secret   string
 	sessions map[string]*session
-	// closed are the sessions whose process ended but that claude can
-	// resume, the oldest first.
+	// closed are the conversations whose process ended, which claude
+	// resumes from their transcripts, the oldest first.
 	closed []*closedSession
+	// legacy are the conversations an older den kept, until a request
+	// takes each (see legacyFile).
+	legacy []*closedSession
 	// idle is how long a session waits for its next turn before its
 	// process is closed, and max how many processes may live at once.
 	// Zero takes the default.
@@ -94,23 +97,33 @@ func cgroupValue(path string) (int64, bool) {
 
 // closedSession is what the bridge keeps of a session to resume it.
 type closedSession struct {
-	// conv names fx's conversation, and model the one claude ran it on.
-	conv, model string
-	claudeID    string
-	seen        []string
-	echo        string
+	// conv is fx's session of the conversation, owner the den session it
+	// belongs to, and model the one claude ran it on.
+	conv, owner, model string
+	claudeID           string
+	seen               []string
+	echo               string
+	// compact says that claude compacts the conversation before its next
+	// turn.
+	compact bool
 	// why is the reason the process was closed.
 	why string
 	// exited is closed when the process has ended.
 	exited <-chan struct{}
 }
 
-// maxClosed is how many closed sessions the bridge remembers.
-const maxClosed = 20
+// systemChanged and keyChanged are why a session cannot take a request as
+// it is: claude takes them only when it starts, so the conversation
+// resumes in a new process.
+const (
+	systemChanged = "system prompt or effort changed"
+	keyChanged    = "model or tools changed"
+)
 
-// systemChanged is why a session cannot take a request as it is: claude
-// takes both only when it starts.
-const systemChanged = "system prompt or effort changed"
+// turnFailed is why a request that repeats a failed turn after its tools
+// ran is not taken: claude has the turn, and the user's next message goes
+// on from it.
+const turnFailed = "Claude's last turn failed after its tools ran: write your next message to go on"
 
 func (b *bridge) idleFor() time.Duration {
 	if b.idle == 0 {
@@ -129,11 +142,12 @@ func (b *bridge) limit() int {
 // session is one claude process and what it has been told.
 type session struct {
 	id string
-	// conv names fx's conversation and key what the process cannot change:
-	// the model and the tools.
-	conv, key string
-	model     string
-	tools     []tool
+	// conv is fx's session of the conversation, empty for a request that
+	// names none, owner the den session it belongs to, and key what the
+	// process cannot change: the model and the tools.
+	conv, owner, key string
+	model            string
+	tools            []tool
 
 	cmd    *exec.Cmd
 	dir    string
@@ -171,15 +185,30 @@ type session struct {
 	// results hold each tool call's answer: for the MCP call that waits
 	// for it, or for the one that has not come yet.
 	results map[string]chan toolResult
+	// compact says that claude compacts the conversation before its next
+	// turn, and before and beforeEcho are what claude had before the turn.
+	compact    bool
+	before     []string
+	beforeEcho string
+	// userTurn says that the turn s is claimed for is a user turn, which
+	// claude takes again when it fails; forgotten that the session was
+	// deleted, so nothing keeps it.
+	userTurn  bool
+	forgotten bool
 }
 
 // request is the part of fx's Chat Completions request the bridge reads.
+// fx's agent requests name their session, and a subagent's its parent's,
+// and leave out the first From messages, which the bridge already took.
 type request struct {
-	Model    string    `json:"model"`
-	Effort   string    `json:"reasoning_effort"`
-	Stream   bool      `json:"stream"`
-	Messages []message `json:"messages"`
-	Tools    []tool    `json:"tools"`
+	Model         string    `json:"model"`
+	Effort        string    `json:"reasoning_effort"`
+	Stream        bool      `json:"stream"`
+	Messages      []message `json:"messages"`
+	Tools         []tool    `json:"tools"`
+	Session       string    `json:"session"`
+	ParentSession string    `json:"parent_session"`
+	From          int       `json:"from"`
 }
 
 type message struct {
@@ -204,6 +233,34 @@ type tool struct {
 		Description string          `json:"description"`
 		Parameters  json.RawMessage `json:"parameters"`
 	} `json:"function"`
+}
+
+// check refuses a message with content the bridge cannot pass to claude:
+// a part other than text or an inline picture.
+func (m message) check() error {
+	if len(m.Content) == 0 || m.Content[0] != '[' {
+		return nil
+	}
+	var parts []struct {
+		Type     string `json:"type"`
+		ImageURL struct {
+			URL string `json:"url"`
+		} `json:"image_url"`
+	}
+	if err := json.Unmarshal(m.Content, &parts); err != nil {
+		return fmt.Errorf("a %s message has content the bridge cannot read: %v", m.Role, err)
+	}
+	for _, p := range parts {
+		switch {
+		case p.Type == "text":
+		case p.Type == "image_url" && strings.HasPrefix(p.ImageURL.URL, "data:") && strings.Contains(p.ImageURL.URL, ";base64,"):
+		case p.Type == "image_url":
+			return fmt.Errorf("a %s message has a picture by link, which the bridge cannot pass to Claude", m.Role)
+		default:
+			return fmt.Errorf("a %s message has a %q part, which the bridge cannot pass to Claude", m.Role, p.Type)
+		}
+	}
+	return nil
 }
 
 // text is the message's text, whether fx sent it whole or in parts.
@@ -287,9 +344,8 @@ func fingerprint(m message) string {
 // models are the names claude takes for a model.
 var models = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// Chat answers fx's Chat Completions request with claude. conv names
-// fx's conversation.
-func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv string) {
+// Chat answers fx's Chat Completions request with claude.
+func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte) {
 	var req request
 	if err := json.Unmarshal(body, &req); err != nil {
 		http.Error(w, err.Error(), http.StatusBadRequest)
@@ -297,6 +353,14 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 	}
 	if !models.MatchString(req.Model) {
 		http.Error(w, fmt.Sprintf("%q is not a Claude model", req.Model), http.StatusBadRequest)
+		return
+	}
+	if req.Effort != "" && !slices.Contains(Efforts, req.Effort) {
+		http.Error(w, fmt.Sprintf("Claude has no effort %q, only %s", req.Effort, strings.Join(Efforts, ", ")), http.StatusBadRequest)
+		return
+	}
+	if req.From < 0 || req.From > 0 && req.Session == "" {
+		http.Error(w, "a request that leaves out messages must name its session", http.StatusBadRequest)
 		return
 	}
 	c.bridge.mu.Lock()
@@ -335,6 +399,10 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 	var system []string
 	var msgs []message
 	for _, m := range req.Messages {
+		if err := m.check(); err != nil {
+			http.Error(w, err.Error(), http.StatusBadRequest)
+			return
+		}
 		if m.Role == "system" || m.Role == "developer" {
 			system = append(system, m.text())
 			continue
@@ -345,10 +413,21 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 		http.Error(w, "the request has no messages", http.StatusBadRequest)
 		return
 	}
+	conv, owner := req.Session, c.ownerOf(req.Session, req.ParentSession)
 	prompt := strings.Join(system, "\n\n")
 	fps := make([]string, len(msgs))
 	for i, m := range msgs {
 		fps[i] = fingerprint(m)
+	}
+	if req.From > 0 {
+		// The messages fx left out are known only by their fingerprints.
+		known, err := c.known(conv, req.From)
+		if err != nil {
+			http.Error(w, err.Error(), http.StatusConflict)
+			return
+		}
+		fps = append(known, fps...)
+		msgs = append(make([]message, req.From), msgs...)
 	}
 	toolsJSON, _ := json.Marshal(req.Tools)
 	sum := sha256.Sum256([]byte(req.Model + "\x00" + string(toolsJSON)))
@@ -356,33 +435,62 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 
 	rep := &reply{w: w, stream: req.Stream, id: "chatcmpl-" + randomHex(8), model: req.Model}
 
-	if !slices.Contains(Efforts, req.Effort) {
-		req.Effort = ""
-	}
 	s, t, why := c.resume(msgs, fps, key, conv, digest(req.Effort+"\x00"+prompt))
 	if s == nil {
-		// A process that holds calls for this conversation waits for
-		// answers that will not come.
-		c.interruptHeld(conv)
-
 		var resume string
-		closed, tail := c.reopen(msgs, fps, conv, req.Model)
-		if closed != nil {
-			// Two processes must not write the same transcript.
-			select {
-			case <-closed.exited:
-			case <-time.After(10 * time.Second):
+		var closed *closedSession
+		if conv != "" {
+			// A process that holds calls for this conversation waits for
+			// answers that will not come.
+			c.interruptHeld(conv)
+
+			if req.From == 0 {
+				c.adopt(msgs, fps, conv, owner)
 			}
-			resume, t = closed.claudeID, joinUsers(tail)
-			log.Printf("claude: resumed %s process for %d messages: %s", req.Model, len(msgs), closed.why)
-		} else {
-			// The reason shows whether fx's tool loops stay in one process.
-			t = opening(msgs)
-			log.Printf("claude: new %s process for %d messages: %s", req.Model, len(msgs), why)
+			var tail []message
+			var reason string
+			closed, tail, reason = c.reopen(msgs, fps, conv)
+			if reason != "" {
+				why = reason
+			}
+			if closed != nil {
+				// Two processes must not write the same transcript.
+				select {
+				case <-closed.exited:
+				case <-time.After(10 * time.Second):
+				}
+				resume, t = closed.claudeID, joinUsers(tail)
+				log.Printf("claude: resumed %s process for %d messages: %s", req.Model, len(msgs), closed.why)
+			}
+		}
+		if closed == nil {
+			// claude takes no history it has not lived: only a
+			// conversation that starts here gets a new process.
+			known := c.knows(conv)
+			if known || req.From > 0 || slices.ContainsFunc(msgs, func(m message) bool { return m.Role != "user" }) {
+				log.Printf("claude: no conversation for %d messages: %s", len(msgs), why)
+				switch {
+				case why == turnFailed:
+					http.Error(w, why, http.StatusConflict)
+				case known:
+					http.Error(w, "Claude cannot continue this conversation ("+why+"): start a new chat", http.StatusConflict)
+				default:
+					http.Error(w, "Claude cannot take a conversation it did not have from its start ("+why+"): start a new chat", http.StatusConflict)
+				}
+				return
+			}
+			t = joinUsers(msgs)
+			log.Printf("claude: new %s process: %s", req.Model, why)
 		}
 
 		var err error
-		s, err = c.start(token, req, prompt, conv, key, resume)
+		s, err = c.start(token, req, prompt, conv, owner, key, resume)
+		if err == nil && closed != nil {
+			s.compact, s.before, s.beforeEcho = closed.compact, closed.seen, closed.echo
+		}
+		if err == nil {
+			s.userTurn = true
+		}
 		if err != nil && closed != nil {
 			// fx retries, and the retry resumes the conversation.
 			c.bridge.mu.Lock()
@@ -404,9 +512,29 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 		s.mu.Unlock()
 	}
 	if !t.empty() {
+		// A compaction the user asked for comes before the turn; one that
+		// fails leaves claude where it was.
+		if err := c.compactDue(s); err != nil {
+			log.Printf("claude: compacting: %v", err)
+			s.mu.Lock()
+			s.seen, s.echo = s.before, s.beforeEcho
+			s.free()
+			s.mu.Unlock()
+			c.save(s)
+			c.rest(s)
+			http.Error(w, "Claude could not compact the conversation: "+err.Error(), http.StatusBadGateway)
+			return
+		}
 		if err := s.send(userTurn(t)); err != nil {
-			s.stop()
-			c.drop(s)
+			// claude did not get the turn: its conversation resumes
+			// from before it.
+			s.mu.Lock()
+			s.seen, s.echo = s.before, s.beforeEcho
+			s.free()
+			s.mu.Unlock()
+			c.bridge.mu.Lock()
+			c.retire(s, "claude stopped: "+s.exit)
+			c.bridge.mu.Unlock()
 			http.Error(w, "claude stopped: "+s.exit, http.StatusBadGateway)
 			return
 		}
@@ -414,30 +542,35 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte, conv 
 	c.relay(r.Context(), s, rep)
 }
 
-// resume finds the live session that the request continues, and the user
-// turn to send it, if any. A session continues in two ways: it waits for
-// tool results, and the request is what it has seen, plus the assistant
-// message that asked for the tools, plus one result for each tool it asked
-// for; or it is idle, and the request is what it has seen, plus its last
-// answer, plus new user messages. Without one, it says why the
-// conversation's own session did not fit.
+// resume finds the conversation's live session that the request
+// continues, and the user turn to send it, if any. A session continues in
+// two ways: it waits for tool results, and the request is what it has
+// seen, plus the assistant message that asked for the tools, plus one
+// result for each tool it asked for; or it is idle, and the request is
+// what it has seen, plus its last answer, plus new user messages. Without
+// one, it says why the conversation's own session did not fit. A request
+// that names no session continues none.
 func (c *Claude) resume(msgs []message, fps []string, key, conv, system string) (*session, turn, string) {
 	c.bridge.mu.Lock()
 	defer c.bridge.mu.Unlock()
 	why := "no session"
+	if conv == "" {
+		return nil, turn{}, "a request of its own"
+	}
 	for _, s := range c.bridge.sessions {
+		if s.conv != conv {
+			continue
+		}
 		t, reason := s.take(msgs, fps, key, system)
 		if reason == "" {
 			return s, t, ""
 		}
-		if reason == systemChanged {
-			// Its history is still good: the process restarts with
-			// the new prompt.
+		if reason == systemChanged || reason == keyChanged {
+			// Its history is still good: the conversation resumes in
+			// a new process with the new settings.
 			c.retire(s, reason)
 		}
-		if s.conv == conv {
-			why = reason
-		}
+		why = reason
 	}
 	return nil, turn{}, why
 }
@@ -448,11 +581,12 @@ func (s *session) take(msgs []message, fps []string, key, system string) (turn, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	switch {
-	case s.key != key:
-		return turn{}, "model or tools changed"
 	case s.busy:
 		return turn{}, "busy"
 	case len(s.emitted) > 0:
+		if s.key != key {
+			return turn{}, "model or tools changed while tools ran"
+		}
 		return turn{}, s.takeResults(msgs, fps)
 	}
 
@@ -460,9 +594,13 @@ func (s *session) take(msgs []message, fps []string, key, system string) (turn, 
 	if reason != "" {
 		return turn{}, reason
 	}
+	if s.key != key {
+		return turn{}, keyChanged
+	}
 	if s.system != system {
 		return turn{}, systemChanged
 	}
+	s.before, s.beforeEcho, s.userTurn = s.seen, s.echo, true
 	s.claim(fps)
 	s.echo = ""
 	return joinUsers(tail), ""
@@ -524,6 +662,7 @@ func (s *session) takeResults(msgs []message, fps []string) string {
 		default:
 		}
 	}
+	s.before, s.beforeEcho, s.userTurn = s.seen, s.echo, false
 	s.claim(fps)
 	return ""
 }
@@ -546,6 +685,9 @@ func turnTail(msgs []message, fps, seen []string, echo string) ([]message, strin
 	want := slices.Clone(seen)
 	if echo != "" {
 		want = append(want, echo)
+	}
+	if len(fps) == len(want) && slices.Equal(fps, want) {
+		return nil, turnFailed
 	}
 	if len(fps) <= len(want) || !slices.Equal(fps[:len(want)], want) {
 		i := 0
@@ -574,22 +716,42 @@ func joinUsers(msgs []message) turn {
 	return t
 }
 
-// reopen takes the closed session of conv that the request continues on
-// model, with the user turn it adds. The tools may have changed: the new
+// reopen takes the closed session of conv that the request continues,
+// with the user turn it adds, or says why the one it has does not fit.
+// The model, the tools and the system prompt may have changed: the new
 // process gets the request's own.
-func (c *Claude) reopen(msgs []message, fps []string, conv, model string) (*closedSession, []message) {
+func (c *Claude) reopen(msgs []message, fps []string, conv string) (*closedSession, []message, string) {
 	c.bridge.mu.Lock()
 	defer c.bridge.mu.Unlock()
+	why := ""
 	for i, cs := range c.bridge.closed {
-		if cs.conv != conv || cs.model != model {
+		if cs.conv != conv {
 			continue
 		}
-		if tail, reason := turnTail(msgs, fps, cs.seen, cs.echo); reason == "" {
+		tail, reason := turnTail(msgs, fps, cs.seen, cs.echo)
+		if reason == "" {
 			c.bridge.closed = slices.Delete(c.bridge.closed, i, i+1)
-			return cs, tail
+			return cs, tail, ""
+		}
+		why = reason
+	}
+	return nil, nil, why
+}
+
+// knows says whether the bridge has conv, live or closed: a request it
+// does not continue must not start it over.
+func (c *Claude) knows(conv string) bool {
+	if conv == "" {
+		return false
+	}
+	c.bridge.mu.Lock()
+	defer c.bridge.mu.Unlock()
+	for _, s := range c.bridge.sessions {
+		if s.conv == conv {
+			return true
 		}
 	}
-	return nil, nil
+	return slices.ContainsFunc(c.bridge.closed, func(cs *closedSession) bool { return cs.conv == conv })
 }
 
 // rest lets s close when no turn comes. It runs before fx sees the end of
@@ -620,9 +782,13 @@ func (c *Claude) closeIdle(s *session) {
 // interrupted, and remembers it, so that a later request can resume it.
 // The caller holds c.bridge.mu.
 func (c *Claude) retire(s *session, why string) {
+	if c.bridge.sessions[s.id] != s {
+		// Retired, dropped or forgotten already.
+		return
+	}
 	s.mu.Lock()
 	s.busy = true
-	cs := &closedSession{conv: s.conv, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, why: why, exited: s.exited}
+	cs := &closedSession{conv: s.conv, owner: s.owner, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, compact: s.compact, why: why, exited: s.exited}
 	s.mu.Unlock()
 	if why == "limit" {
 		cs.why = "idle"
@@ -630,14 +796,72 @@ func (c *Claude) retire(s *session, why string) {
 
 	log.Printf("claude: closed process: %s", why)
 	delete(c.bridge.sessions, s.id)
-	if cs.claudeID != "" {
+	s.shut()
+	switch {
+	case cs.claudeID == "":
+	case cs.conv == "":
+		// A request of its own is not resumed.
+		go func() {
+			<-cs.exited
+			c.forget(cs.claudeID)
+		}()
+	default:
 		c.bridge.closed = append(c.bridge.closed, cs)
-		if len(c.bridge.closed) > maxClosed {
-			c.forget(c.bridge.closed[0].claudeID)
-			c.bridge.closed = c.bridge.closed[1:]
+		c.keep(cs)
+	}
+}
+
+// ownerOf is the den session a conversation belongs to: a subagent's is its
+// parent's. The caller does not hold c.bridge.mu.
+func (c *Claude) ownerOf(conv, parent string) string {
+	if parent == "" {
+		return conv
+	}
+	c.bridge.mu.Lock()
+	defer c.bridge.mu.Unlock()
+	for _, s := range c.bridge.sessions {
+		if s.conv == parent && s.owner != "" {
+			return s.owner
 		}
 	}
-	s.shut()
+	for _, cs := range c.bridge.closed {
+		if cs.conv == parent && cs.owner != "" {
+			return cs.owner
+		}
+	}
+	return parent
+}
+
+// known is the fingerprints of the first from messages of conv, which fx
+// left out of its request since claude has them.
+func (c *Claude) known(conv string, from int) ([]string, error) {
+	c.bridge.mu.Lock()
+	defer c.bridge.mu.Unlock()
+	var seen []string
+	found := false
+	for _, s := range c.bridge.sessions {
+		if s.conv == conv {
+			s.mu.Lock()
+			seen, found = s.seen, true
+			s.mu.Unlock()
+			break
+		}
+	}
+	if !found {
+		for _, cs := range c.bridge.closed {
+			if cs.conv == conv {
+				seen, found = cs.seen, true
+				break
+			}
+		}
+	}
+	if !found {
+		return nil, fmt.Errorf("Claude no longer has this conversation (fx left out %d messages): start a new chat", from)
+	}
+	if from > len(seen) {
+		return nil, fmt.Errorf("fx left out %d messages of the conversation, but Claude took %d", from, len(seen))
+	}
+	return slices.Clone(seen[:from]), nil
 }
 
 // makeRoom closes the idle session used least recently when the limit of
@@ -725,43 +949,6 @@ func (s *session) finish(rep *reply) {
 	s.free()
 }
 
-// opening is claude's first turn in a new process: the history it has not
-// lived, in words, then the last user message.
-func opening(msgs []message) turn {
-	last := msgs[len(msgs)-1]
-	tail := turn{text: "Continue from the last tool result."}
-	if last.Role == "user" {
-		tail = joinUsers(msgs[len(msgs)-1:])
-		msgs = msgs[:len(msgs)-1]
-	}
-	if len(msgs) == 0 {
-		return tail
-	}
-
-	var lines []string
-	at := map[string]int{}
-	for _, m := range msgs {
-		switch m.Role {
-		case "tool":
-			if i, ok := at[m.ToolCallID]; ok {
-				lines[i] += " -> result: " + m.text()
-			}
-		case "assistant":
-			if t := m.text(); t != "" {
-				lines = append(lines, "assistant: "+t)
-			}
-			for _, c := range m.ToolCalls {
-				at[c.ID] = len(lines)
-				lines = append(lines, fmt.Sprintf("assistant called tool %s(%s)", c.Function.Name, c.Function.Arguments))
-			}
-		default:
-			lines = append(lines, m.Role+": "+m.text())
-		}
-	}
-	tail.text = "<conversation-checkpoint>\n" + strings.Join(lines, "\n") + "\n</conversation-checkpoint>\n" + tail.text
-	return tail
-}
-
 // userTurn is the line that gives claude a turn: its text, or Claude's
 // content blocks when it has images.
 func userTurn(t turn) []byte {
@@ -787,7 +974,7 @@ func userTurn(t turn) []byte {
 }
 
 // start runs a new claude for a conversation.
-func (c *Claude) start(token string, req request, system, conv, key, resume string) (*session, error) {
+func (c *Claude) start(token string, req request, system, conv, owner, key, resume string) (*session, error) {
 	if err := prepare(c.cfg); err != nil {
 		return nil, err
 	}
@@ -858,7 +1045,7 @@ func (c *Claude) start(token string, req request, system, conv, key, resume stri
 		return nil, err
 	}
 	s := &session{
-		id: id, conv: conv, key: key, model: req.Model, tools: req.Tools,
+		id: id, conv: conv, owner: owner, key: key, model: req.Model, tools: req.Tools,
 		cmd: cmd, dir: dir, stdin: stdin,
 		events:  make(chan event, 256),
 		done:    make(chan struct{}),
@@ -932,8 +1119,41 @@ func (c *Claude) read(s *session, stdout io.Reader, stderr *bytes.Buffer) {
 		s.exit = "it exited"
 	}
 	s.shut()
-	c.drop(s)
+	c.lost(s)
 	os.RemoveAll(s.dir)
+}
+
+// lost forgets the process of s, which ended on its own. An idle one ended
+// between turns, and its conversation resumes from the transcript; one in
+// a turn left it unfinished, and the turn fails.
+func (c *Claude) lost(s *session) {
+	c.bridge.mu.Lock()
+	defer c.bridge.mu.Unlock()
+	if c.bridge.sessions[s.id] != s {
+		return
+	}
+	s.mu.Lock()
+	if s.busy || len(s.emitted) > 0 {
+		// The turn is cut off: claude keeps what it took of it.
+		s.endTurn()
+		log.Printf("claude: process ended in a turn: %s", s.exit)
+	}
+	s.mu.Unlock()
+	c.retire(s, "it exited: "+s.exit)
+}
+
+// endTurn leaves s after a turn claude did not finish. A user turn goes
+// back to before it, so that fx's retry gives it again; after tools ran,
+// claude keeps their results and the user's next message goes on. The
+// caller holds s.mu.
+func (s *session) endTurn() {
+	if s.userTurn {
+		s.seen, s.echo = s.before, s.beforeEcho
+	} else {
+		s.echo = ""
+	}
+	s.emitted = nil
+	s.free()
 }
 
 // send writes a line to claude.
@@ -989,8 +1209,10 @@ func (c *Claude) interruptHeld(conv string) {
 	c.bridge.mu.Unlock()
 
 	for _, s := range held {
-		s.stop()
-		c.drop(s)
+		s.interrupt()
+		c.bridge.mu.Lock()
+		c.retire(s, "interrupted while tools ran")
+		c.bridge.mu.Unlock()
 	}
 }
 
