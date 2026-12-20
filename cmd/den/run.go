@@ -45,7 +45,12 @@ func runCommand(cfg config.Config, args []string) error {
 		return errors.New("usage: den run <command>")
 	}
 
-	command := strings.Join(args, " ")
+	// One argument is a script, as the agent wrote it; several are a
+	// command and its arguments, which bash must get as they are.
+	command := args[0]
+	if len(args) > 1 {
+		command = shellJoin(args)
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		return err
@@ -62,4 +67,17 @@ func runCommand(cfg config.Config, args []string) error {
 	}
 	fmt.Printf("den runs this in its background as run %s, with its output in %s. Do not wait for it or check on it: when it ends, den tells you in a new message that starts with [den:, and you carry on from there. If you have nothing else for the user, reply with exactly SILENT.\n", reply.ID, reply.Log)
 	return nil
+}
+
+// shellJoin quotes each argument that bash would change, and joins them.
+func shellJoin(args []string) string {
+	quoted := make([]string, len(args))
+	for i, arg := range args {
+		if arg != "" && strings.Trim(arg, "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_./=:@%+,-") == "" {
+			quoted[i] = arg
+			continue
+		}
+		quoted[i] = "'" + strings.ReplaceAll(arg, "'", `'\''`) + "'"
+	}
+	return strings.Join(quoted, " ")
 }
