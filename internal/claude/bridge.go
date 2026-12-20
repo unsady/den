@@ -103,8 +103,10 @@ type closedSession struct {
 	claudeID           string
 	seen               []string
 	echo               string
-	// stopped are the calls of the turn that was stopped while they ran.
-	stopped []string
+	// interrupted says the last turn was stopped, and stopped are its calls
+	// that ran then.
+	interrupted bool
+	stopped     []string
 	// compact says that claude compacts the conversation before its next
 	// turn.
 	compact bool
@@ -184,8 +186,10 @@ type session struct {
 	// fingerprint of the assistant message that carried them.
 	emitted []string
 	echo    string
-	// stopped are the calls of a turn that was stopped while they ran.
-	stopped []string
+	// interrupted says the last turn was stopped, and stopped are its calls
+	// that ran then.
+	interrupted bool
+	stopped     []string
 	// results hold each tool call's answer: for the MCP call that waits
 	// for it, or for the one that has not come yet.
 	results map[string]chan toolResult
@@ -594,7 +598,7 @@ func (s *session) take(msgs []message, fps []string, key, system string) (turn, 
 		return turn{}, s.takeResults(msgs, fps)
 	}
 
-	tail, reason := turnTail(msgs, fps, s.seen, s.echo, nil)
+	tail, reason := turnTail(msgs, fps, s.seen, s.echo, false, nil)
 	if reason != "" {
 		return turn{}, reason
 	}
@@ -688,7 +692,7 @@ func (s *session) claim(fps []string) {
 // and fx tells of it in its own messages: its text, the calls that were
 // stopped with their notices. claude keeps its own record of the
 // interruption, so they are not its; its user messages are.
-func turnTail(msgs []message, fps, seen []string, echo string, stopped []string) ([]message, string) {
+func turnTail(msgs []message, fps, seen []string, echo string, interrupted bool, stopped []string) ([]message, string) {
 	want := slices.Clone(seen)
 	if echo != "" {
 		want = append(want, echo)
@@ -708,7 +712,7 @@ func turnTail(msgs []message, fps, seen []string, echo string, stopped []string)
 		switch {
 		case m.Role == "user":
 			tail = append(tail, m)
-		case echo == "" && fxTells(m, stopped):
+		case interrupted && fxTells(m, stopped):
 		default:
 			return nil, "the new messages are not from the user"
 		}
@@ -753,7 +757,7 @@ func (c *Claude) reopen(msgs []message, fps []string, conv string) (*closedSessi
 		if cs.conv != conv {
 			continue
 		}
-		tail, reason := turnTail(msgs, fps, cs.seen, cs.echo, cs.stopped)
+		tail, reason := turnTail(msgs, fps, cs.seen, cs.echo, cs.interrupted, cs.stopped)
 		if reason == "" {
 			c.bridge.closed = slices.Delete(c.bridge.closed, i, i+1)
 			return cs, tail, ""
@@ -813,7 +817,7 @@ func (c *Claude) retire(s *session, why string) {
 	}
 	s.mu.Lock()
 	s.busy = true
-	cs := &closedSession{conv: s.conv, owner: s.owner, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, stopped: s.stopped, compact: s.compact, why: why, exited: s.exited}
+	cs := &closedSession{conv: s.conv, owner: s.owner, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, interrupted: s.interrupted, stopped: s.stopped, compact: s.compact, why: why, exited: s.exited}
 	s.mu.Unlock()
 	if why == "limit" {
 		cs.why = "idle"
@@ -1237,7 +1241,7 @@ func (c *Claude) interruptHeld(conv string) {
 		s.interrupt()
 		// fx answers the stopped calls with its own notices.
 		s.mu.Lock()
-		s.echo, s.stopped = "", slices.Clone(s.emitted)
+		s.echo, s.interrupted, s.stopped = "", true, slices.Clone(s.emitted)
 		s.mu.Unlock()
 		c.bridge.mu.Lock()
 		c.retire(s, "interrupted while tools ran")

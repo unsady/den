@@ -36,14 +36,15 @@ func conversationFile(cfg config.Config, conv string) string {
 
 // saved is a conversation as its file keeps it.
 type saved struct {
-	Conv     string   `json:"conv"`
-	Owner    string   `json:"owner"`
-	Model    string   `json:"model"`
-	ClaudeID string   `json:"claude_id"`
-	Seen     []string `json:"seen"`
-	Echo     string   `json:"echo"`
-	Stopped  []string `json:"stopped,omitempty"`
-	Compact  bool     `json:"compact,omitempty"`
+	Conv        string   `json:"conv"`
+	Owner       string   `json:"owner"`
+	Model       string   `json:"model"`
+	ClaudeID    string   `json:"claude_id"`
+	Seen        []string `json:"seen"`
+	Echo        string   `json:"echo"`
+	Interrupted bool     `json:"interrupted,omitempty"`
+	Stopped     []string `json:"stopped,omitempty"`
+	Compact     bool     `json:"compact,omitempty"`
 }
 
 // valid says whether the file's claude name stays in claude's projects.
@@ -68,7 +69,7 @@ func (c *Claude) save(s *session) {
 
 // keep writes what the bridge knows of a closed conversation.
 func (c *Claude) keep(cs *closedSession) {
-	c.write(saved{Conv: cs.conv, Owner: cs.owner, Model: cs.model, ClaudeID: cs.claudeID, Seen: cs.seen, Echo: cs.echo, Stopped: cs.stopped, Compact: cs.compact})
+	c.write(saved{Conv: cs.conv, Owner: cs.owner, Model: cs.model, ClaudeID: cs.claudeID, Seen: cs.seen, Echo: cs.echo, Interrupted: cs.interrupted, Stopped: cs.stopped, Compact: cs.compact})
 }
 
 func (c *Claude) write(kept saved) {
@@ -151,7 +152,7 @@ func (c *Claude) Restore() {
 			log.Printf("claude: the transcript of conversation %s is gone", s.Conv)
 			continue
 		}
-		c.bridge.closed = append(c.bridge.closed, &closedSession{conv: s.Conv, owner: s.Owner, model: s.Model, claudeID: s.ClaudeID, seen: s.Seen, echo: s.Echo, stopped: s.Stopped, compact: s.Compact, why: "den restarted", exited: ended})
+		c.bridge.closed = append(c.bridge.closed, &closedSession{conv: s.Conv, owner: s.Owner, model: s.Model, claudeID: s.ClaudeID, seen: s.Seen, echo: s.Echo, interrupted: s.Interrupted, stopped: s.Stopped, compact: s.Compact, why: "den restarted", exited: ended})
 	}
 	for _, s := range legacy {
 		if c.hasTranscript(s.ClaudeID) {
@@ -229,7 +230,7 @@ func (c *Claude) adopt(msgs []message, fps []string, conv, owner string) {
 		if !strings.HasPrefix(cs.conv, owner+"/") {
 			continue
 		}
-		if _, reason := turnTail(msgs, fps, cs.seen, cs.echo, cs.stopped); reason != "" {
+		if _, reason := turnTail(msgs, fps, cs.seen, cs.echo, cs.interrupted, cs.stopped); reason != "" {
 			continue
 		}
 		c.bridge.legacy = slices.Delete(c.bridge.legacy, i, i+1)
