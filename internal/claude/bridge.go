@@ -103,6 +103,8 @@ type closedSession struct {
 	claudeID           string
 	seen               []string
 	echo               string
+	// stopped are the calls of the turn that was stopped while they ran.
+	stopped []string
 	// compact says that claude compacts the conversation before its next
 	// turn.
 	compact bool
@@ -182,6 +184,8 @@ type session struct {
 	// fingerprint of the assistant message that carried them.
 	emitted []string
 	echo    string
+	// stopped are the calls of a turn that was stopped while they ran.
+	stopped []string
 	// results hold each tool call's answer: for the MCP call that waits
 	// for it, or for the one that has not come yet.
 	results map[string]chan toolResult
@@ -590,7 +594,7 @@ func (s *session) take(msgs []message, fps []string, key, system string) (turn, 
 		return turn{}, s.takeResults(msgs, fps)
 	}
 
-	tail, reason := turnTail(msgs, fps, s.seen, s.echo)
+	tail, reason := turnTail(msgs, fps, s.seen, s.echo, nil)
 	if reason != "" {
 		return turn{}, reason
 	}
@@ -680,8 +684,11 @@ func (s *session) claim(fps []string) {
 }
 
 // turnTail is what a request adds after seen and the assistant message
-// echo: user messages and nothing else. An interrupted turn has no echo.
-func turnTail(msgs []message, fps, seen []string, echo string) ([]message, string) {
+// echo: user messages and nothing else. An interrupted turn has no echo,
+// and fx tells of it in its own messages: its text, the calls that were
+// stopped with their notices. claude keeps its own record of the
+// interruption, so they are not its; its user messages are.
+func turnTail(msgs []message, fps, seen []string, echo string, stopped []string) ([]message, string) {
 	want := slices.Clone(seen)
 	if echo != "" {
 		want = append(want, echo)
@@ -696,12 +703,30 @@ func turnTail(msgs []message, fps, seen []string, echo string) ([]message, strin
 		}
 		return nil, fmt.Sprintf("history differs at message %d (had %d, got %d)", i, len(want), len(fps))
 	}
+	var tail []message
 	for _, m := range msgs[len(want):] {
-		if m.Role != "user" {
+		switch {
+		case m.Role == "user":
+			tail = append(tail, m)
+		case echo == "" && fxTells(m, stopped):
+		default:
 			return nil, "the new messages are not from the user"
 		}
 	}
-	return msgs[len(want):], ""
+	return tail, ""
+}
+
+// fxTells says whether m is fx's account of a stopped turn: an assistant
+// message that calls none but the stopped calls, or a stopped call's
+// notice.
+func fxTells(m message, stopped []string) bool {
+	switch m.Role {
+	case "assistant":
+		return !slices.ContainsFunc(m.ToolCalls, func(c toolCall) bool { return !slices.Contains(stopped, c.ID) })
+	case "tool":
+		return slices.Contains(stopped, m.ToolCallID)
+	}
+	return false
 }
 
 // joinUsers makes user messages one turn.
@@ -728,7 +753,7 @@ func (c *Claude) reopen(msgs []message, fps []string, conv string) (*closedSessi
 		if cs.conv != conv {
 			continue
 		}
-		tail, reason := turnTail(msgs, fps, cs.seen, cs.echo)
+		tail, reason := turnTail(msgs, fps, cs.seen, cs.echo, cs.stopped)
 		if reason == "" {
 			c.bridge.closed = slices.Delete(c.bridge.closed, i, i+1)
 			return cs, tail, ""
@@ -788,7 +813,7 @@ func (c *Claude) retire(s *session, why string) {
 	}
 	s.mu.Lock()
 	s.busy = true
-	cs := &closedSession{conv: s.conv, owner: s.owner, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, compact: s.compact, why: why, exited: s.exited}
+	cs := &closedSession{conv: s.conv, owner: s.owner, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, stopped: s.stopped, compact: s.compact, why: why, exited: s.exited}
 	s.mu.Unlock()
 	if why == "limit" {
 		cs.why = "idle"
@@ -1210,6 +1235,10 @@ func (c *Claude) interruptHeld(conv string) {
 
 	for _, s := range held {
 		s.interrupt()
+		// fx answers the stopped calls with its own notices.
+		s.mu.Lock()
+		s.echo, s.stopped = "", slices.Clone(s.emitted)
+		s.mu.Unlock()
 		c.bridge.mu.Lock()
 		c.retire(s, "interrupted while tools ran")
 		c.bridge.mu.Unlock()
