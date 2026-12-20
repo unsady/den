@@ -113,6 +113,9 @@ func (d *daemon) mapLater(req MapRequest, what string, answer error) {
 	out, summary, err := d.agentCommand(d.ctx, req.Dir, append([]string{"map", "--run", run}, req.Args...)...)
 	d.runEnded(run)
 	if d.ctx.Err() != nil {
+		// The questions den holds reports for do not outlive it, so den
+		// tells the session now, for its first turn after den starts.
+		d.tell(req.Session, fmt.Sprintf("[den: %s stopped: den restarted. Run it again with --resume, which keeps the answers it has.]", what), "🗂 "+what+" stopped: den restarted")
 		return
 	}
 	// The agent gets the run's summary alone: the progress lines only told
