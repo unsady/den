@@ -707,6 +707,18 @@ func turnTail(msgs []message, fps, seen []string, echo string, interrupted bool,
 		}
 		return nil, fmt.Sprintf("history differs at message %d (had %d, got %d)", i, len(want), len(fps))
 	}
+
+	// An echo that asks for tools is a turn den stopped as it ended, with
+	// claude waiting for the results: its calls are the stopped ones.
+	if echo != "" && !interrupted {
+		if calls := msgs[len(want)-1].ToolCalls; len(calls) > 0 {
+			interrupted, stopped = true, nil
+			for _, c := range calls {
+				stopped = append(stopped, c.ID)
+			}
+		}
+	}
+
 	var tail []message
 	for _, m := range msgs[len(want):] {
 		switch {

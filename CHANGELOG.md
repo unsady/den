@@ -10,7 +10,7 @@ release notes.
 
 - The agent runs a long command, such as a large download, in den's background with `den run` and tells you what came of it when it ends, instead of keeping its turn busy while it waits. A den map run stopped by a restart of den now says so.
 
-- With a Claude subscription, a chat whose turn was stopped, by you or by den, while the agent wrote or ran a command goes on with your next message instead of saying it cannot continue.
+- With a Claude subscription, a chat whose turn was stopped, by you or by den, while the agent wrote or ran a command goes on with your next message instead of saying it cannot continue. This holds when den restarts during that command too.
 
 - The agent reads pages that a server sends compressed with zstd in large blocks, which used to stop the agent's turn with an error.
 
