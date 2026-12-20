@@ -1,6 +1,7 @@
 package runner
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -59,7 +60,8 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 	reply = Reply{Started: time.Now()}
 	defer func() { reply.Duration = time.Since(reply.Started).Round(time.Second) }()
 
-	ctx, cancel := context.WithTimeout(ctx, a.cfg.JobTimeout)
+	timeout := cmp.Or(req.Timeout, a.cfg.JobTimeout)
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	conn, session, started, err := a.open(ctx, req)
@@ -81,14 +83,21 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 	}
 
 	// A model that fx cannot reach for req.GiveUp ends the turn, so the
-	// user can try again rather than wait for the turn's timeout.
+	// user can try again rather than wait for the turn's timeout, and so
+	// does a turn in which fx says nothing for TurnIdle.
 	prompting, giveUp := context.WithCancel(ctx)
 	defer giveUp()
 	var (
 		down     *time.Timer
 		downText string
 		gaveUp   atomic.Bool
+		stalled  atomic.Bool
 	)
+	idle := time.AfterFunc(cmp.Or(a.cfg.TurnIdle, timeout), func() {
+		stalled.Store(true)
+		giveUp()
+	})
+	defer idle.Stop()
 	defer func() {
 		if down != nil {
 			down.Stop()
@@ -106,6 +115,7 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 	// it wrote, until its next step or text.
 	thinking := false
 	onEvent := func(ev acp.Event) {
+		idle.Reset(cmp.Or(a.cfg.TurnIdle, timeout))
 		switch ev.Kind {
 		case acp.KindThought:
 			if !thinking && req.Thinking != nil {
@@ -183,6 +193,8 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 	reply.Stderr = a.stderrText()
 
 	switch {
+	case stalled.Load() && ctx.Err() == nil:
+		reply.Error = "fx did nothing for " + strings.TrimSuffix(a.cfg.TurnIdle.String(), "0s")
 	case gaveUp.Load() && ctx.Err() == nil:
 		// fx says the cause first, such as "Gateway error · next try in
 		// 8s · attempt 4"; the rest is about a try that will not come.
@@ -192,7 +204,7 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 			reply.Error += ": " + cause
 		}
 	case ctx.Err() == context.DeadlineExceeded:
-		reply.Error = fmt.Sprintf("timed out after %s", a.cfg.JobTimeout)
+		reply.Error = fmt.Sprintf("timed out after %s", timeout)
 	case ctx.Err() == context.Canceled:
 		reply.Error = "stopped"
 	case errors.Is(err, acp.ErrClosed) && proc.OOMKills() > ooms:
@@ -261,7 +273,7 @@ func (a *Agent) Steer(ctx context.Context, key, text string) error {
 
 // Settle waits until fx has answered every message Steer passed, so one
 // that fx runs as a turn of its own ends before the caller closes fx. It
-// waits no longer than a turn may run.
+// waits no longer than a chat turn may run.
 func (a *Agent) Settle(ctx context.Context) {
 	a.mu.Lock()
 	conn := a.conn
@@ -270,7 +282,7 @@ func (a *Agent) Settle(ctx context.Context) {
 		return
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, a.cfg.JobTimeout)
+	ctx, cancel := context.WithTimeout(ctx, cmp.Or(a.cfg.TurnTimeout, a.cfg.JobTimeout))
 	defer cancel()
 	conn.Settle(ctx)
 }

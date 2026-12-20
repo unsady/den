@@ -404,6 +404,7 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 		Resume:   session,
 		Answered: c.answered(session),
 		Images:   t.images,
+		Timeout:  c.cfg.TurnTimeout,
 		Progress: func(s runner.Step) {
 			stepped.Store(true)
 			if text, ok := label(s); ok {

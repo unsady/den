@@ -3,6 +3,7 @@ package chat
 import (
 	"bufio"
 	"cmp"
+	"context"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -13,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/unsady/den/internal/runner"
 	"github.com/unsady/den/internal/store"
 )
 
@@ -100,6 +102,14 @@ func fakeACP(args []string) {
 			if !wait(time.Second) {
 				stop = "cancelled"
 			}
+		case strings.HasPrefix(first, "busy"):
+			// Steps with short pauses, longer in all than a pause den
+			// takes for a stall.
+			for range 6 {
+				tool("Running", "command", "sleep 1")
+				wait(150 * time.Millisecond)
+			}
+			reply = "Done."
 		case strings.HasPrefix(first, "[den: quiet"), strings.HasPrefix(first, "nothing"):
 			reply = "SILENT"
 		case strings.HasPrefix(first, "noted quietly"):
@@ -423,4 +433,25 @@ func waitFor(t *testing.T, ok func() bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatal("timed out")
+}
+
+// TestTurnIdle ends a turn in which fx says nothing for TurnIdle, and only
+// such a turn: one that keeps taking steps runs past it.
+func TestTurnIdle(t *testing.T) {
+	cfg, _ := startChat(t, nil)
+	cfg.TurnIdle = 400 * time.Millisecond
+
+	busy := runner.NewAgent(cfg)
+	t.Cleanup(busy.Close)
+	reply := busy.Ask(context.Background(), runner.Request{Prompt: "busy", Resume: "s-busy"})
+	if reply.Error != "" || reply.Output != "Done." {
+		t.Fatalf("busy turn: error %q, output %q; want Done.", reply.Error, reply.Output)
+	}
+
+	quiet := runner.NewAgent(cfg)
+	t.Cleanup(quiet.Close)
+	reply = quiet.Ask(context.Background(), runner.Request{Prompt: "slow", Resume: "s-quiet"})
+	if want := "fx did nothing for 400ms"; reply.Error != want {
+		t.Fatalf("quiet turn: error %q, want %q", reply.Error, want)
+	}
 }

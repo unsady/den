@@ -51,6 +51,12 @@ type Config struct {
 	VoiceLanguage string
 	// JobTimeout bounds one job run.
 	JobTimeout time.Duration
+	// TurnTimeout bounds one chat turn. It only catches a turn that never
+	// ends: TurnIdle ends one that stalls.
+	TurnTimeout time.Duration
+	// TurnIdle ends a turn, a chat's or a job's, in which fx said nothing
+	// for this long: no text, thought, step or step result.
+	TurnIdle time.Duration
 	// ClaudeProcesses is how many idle claude processes den keeps; zero
 	// takes the default.
 	ClaudeProcesses int
@@ -81,19 +87,30 @@ func Load() Config {
 		VoiceModel:      os.Getenv("DEN_VOICE_MODEL"),
 		VoiceLanguage:   env("DEN_VOICE_LANGUAGE", "auto"),
 
-		JobTimeout: 30 * time.Minute,
+		JobTimeout:  30 * time.Minute,
+		TurnTimeout: 4 * time.Hour,
+		// Longer than fx's shell waits on a command before it answers (5
+		// minutes) and than den waits for the user to allow a request (15
+		// minutes), so neither looks like a stall.
+		TurnIdle: 20 * time.Minute,
 	}
 
-	if v := os.Getenv("DEN_JOB_TIMEOUT"); v != "" {
-		if d, err := time.ParseDuration(v); err == nil && d > 0 {
-			c.JobTimeout = d
-		}
-	}
+	c.JobTimeout = duration("DEN_JOB_TIMEOUT", c.JobTimeout)
+	c.TurnTimeout = duration("DEN_TURN_TIMEOUT", c.TurnTimeout)
+	c.TurnIdle = duration("DEN_TURN_IDLE", c.TurnIdle)
 
 	c.ClaudeProcesses = positive("DEN_CLAUDE_PROCESSES")
 	c.Jobs = positive("DEN_JOBS")
 
 	return c
+}
+
+// duration is the positive duration in the variable, or fallback.
+func duration(key string, fallback time.Duration) time.Duration {
+	if d, err := time.ParseDuration(os.Getenv(key)); err == nil && d > 0 {
+		return d
+	}
+	return fallback
 }
 
 // positive is the positive integer in the variable, or 0.

@@ -60,6 +60,8 @@ Set these with `den config set <name> <value>`, which keeps them in `env` in `~/
 | `DEN_VOICE_LANGUAGE` | `auto` |
 | `DEN_TRANSCRIBE_URL` | none: no transcription service |
 | `DEN_TRANSCRIBE_MODEL` | none: the service picks |
-| `DEN_JOB_TIMEOUT` | `30m`, for a job or a chat turn |
+| `DEN_JOB_TIMEOUT` | `30m`, for a job |
+| `DEN_TURN_TIMEOUT` | `4h`, for a chat turn |
+| `DEN_TURN_IDLE` | `20m`: a job or chat turn in which the agent does nothing this long ends |
 | `DEN_JOBS` | `2`: how many jobs run at once; the rest wait |
 | `DEN_CLAUDE_PROCESSES` | `2`: how many Claude processes (about 250 MB each) den keeps; it closes the least recently used idle one beyond that |

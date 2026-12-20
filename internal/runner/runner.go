@@ -141,6 +141,8 @@ type Request struct {
 	// failed model request for this long without an answer. Zero waits as
 	// long as the turn may run.
 	GiveUp time.Duration
+	// Timeout bounds the turn; zero takes the config's JobTimeout.
+	Timeout time.Duration
 }
 
 // Reply is what one turn produced. Error is empty on success.
