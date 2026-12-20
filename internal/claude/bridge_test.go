@@ -802,6 +802,27 @@ func TestInterruptedTurnResumes(t *testing.T) {
 	}
 }
 
+func TestInterruptedWhileToolsRanResumes(t *testing.T) {
+	h := setup(t, "tool")
+
+	_, body := h.ask(true, user("what is alpha?"))
+	if first := parse(t, body); first.finish != "tool_calls" {
+		t.Fatalf("first answer = %+v", first)
+	}
+
+	// fx stopped the turn while the tool ran and keeps nothing of it.
+	status, body := h.ask(true, user("what is alpha?"), user("go on"))
+	if status != 200 {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	log := h.waitLog(`"content":"go on"`)
+	_, sid, _ := strings.Cut(log, "init ")
+	sid, _, _ = strings.Cut(sid, "\n")
+	if !strings.Contains(log, "interrupt\n") || !strings.Contains(log, "--resume "+sid) {
+		t.Errorf("want claude interrupted and resumed from %q:\n%s", sid, log)
+	}
+}
+
 func TestResumeStaysInItsConversation(t *testing.T) {
 	c := withState(t)
 	hi := message{Role: "user", Content: json.RawMessage(`"hi"`)}

@@ -1210,6 +1210,10 @@ func (c *Claude) interruptHeld(conv string) {
 
 	for _, s := range held {
 		s.interrupt()
+		// fx keeps nothing of the turn it stopped, the calls included.
+		s.mu.Lock()
+		s.echo = ""
+		s.mu.Unlock()
 		c.bridge.mu.Lock()
 		c.retire(s, "interrupted while tools ran")
 		c.bridge.mu.Unlock()
