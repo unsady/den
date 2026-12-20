@@ -96,14 +96,14 @@ type daemon struct {
 	// grants are the den map runs the user allowed, by the grant den
 	// started each with.
 	grants map[string]MapRequest
-	// maps are the den map runs going on in den's background, by grant,
-	// and mapsChanged says the chat's message about them is out of date.
-	maps        map[string]*mapRun
-	mapsChanged bool
-	mapsShown   bool
-	// mapsWake shows a run that started or ended at once, rather than at
+	// runs are the den map and den run runs going on in den's background,
+	// by grant or id, and runsChanged says the chat's message about them is out of date.
+	runs        map[string]*backgroundRun
+	runsChanged bool
+	runsShown   bool
+	// runsWake shows a run that started or ended at once, rather than at
 	// the next edit of the message.
-	mapsWake chan struct{}
+	runsWake chan struct{}
 	wg       sync.WaitGroup
 	// slots limit how many jobs run at once.
 	slots chan struct{}
@@ -207,8 +207,8 @@ func serve(cfg config.Config) error {
 		ask:      approve.New(cfg),
 		running:  map[string]bool{},
 		grants:   map[string]MapRequest{},
-		maps:     map[string]*mapRun{},
-		mapsWake: make(chan struct{}, 1),
+		runs:     map[string]*backgroundRun{},
+		runsWake: make(chan struct{}, 1),
 		reports:  reports{open: map[string]int{}, held: map[string][]report{}},
 		slots:    make(chan struct{}, jobSlots(cfg)),
 	}
@@ -1206,6 +1206,9 @@ func (d *daemon) routes() http.Handler {
 	})
 
 	handle("POST /map", d.serveMap)
+	handle("POST /run", d.serveRun)
+	handle("POST /run/stop", d.serveRunStop)
+	handle("GET /run", d.serveRuns)
 
 	handle("POST /send", func(w http.ResponseWriter, r *http.Request) error {
 		var req SendRequest

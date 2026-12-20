@@ -40,6 +40,10 @@ Usage:
   den map --model <decision model> --questions <JSON>|@<file> [--out <file>] [--workers 6] [--resume] <items.jsonl>
                                 Ask a decision model, which den about lists, typed
                                 questions about each line
+  den run <command>             Run a long command in den's background; den tells
+                                the session when it ends, with its output
+  den run ls                    The den runs that go on
+  den run stop <id>
   den sessions export [--force] Write fx sessions as markdown into the archive
   den sessions recent [--since 24h] [--after <file>]
                                 What the user wrote since then, with the replies,
@@ -147,6 +151,8 @@ func run(args []string) error {
 		return searchCommand(cfg, args[1:])
 	case "map":
 		return mapCommand(cfg, args[1:])
+	case "run":
+		return runCommand(cfg, args[1:])
 	case "sessions":
 		return sessionsCommand(cfg, args[1:])
 	case "skills":

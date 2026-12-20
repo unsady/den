@@ -12,7 +12,7 @@ func (d *daemon) archiveIdle() {
 		}
 	}
 	d.mu.Lock()
-	for _, run := range d.maps {
+	for _, run := range d.runs {
 		if run.session != "" {
 			waiting = append(waiting, run.session)
 		}

@@ -225,6 +225,15 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 	return reply
 }
 
+// SessionEnv adds session to env, for the commands of that session's
+// agent, so den tells the session what came of them. git names it to den's
+// proxy for GitHub only, so a push that waits for the user tells the
+// session too.
+func SessionEnv(env []string, session string) []string {
+	env = append(env, "DEN_SESSION="+session)
+	return proc.GitConfig(env, "http.http://"+gitproxy.Addr+"/.extraHeader", gitproxy.SessionHeader+": "+session)
+}
+
 // noImages tells the agent why the pictures its prompt names are not
 // attached.
 const noImages = "[den: this session's model cannot see pictures, so den did not attach them. They are saved at the paths above.]"
@@ -360,11 +369,8 @@ func (a *Agent) open(ctx context.Context, req Request) (conn *acp.Conn, session 
 		return nil, "", false, err
 	}
 	cmd.Dir = a.cfg.Space
-	// fx holds this one session until it exits. git names it to den's
-	// proxy for GitHub only, so a push that waits for the user tells the
-	// session what came of it.
-	cmd.Env = append(cmd.Env, "DEN_SESSION="+req.Resume)
-	cmd.Env = proc.GitConfig(cmd.Env, "http.http://"+gitproxy.Addr+"/.extraHeader", gitproxy.SessionHeader+": "+req.Resume)
+	// fx holds this one session until it exits.
+	cmd.Env = SessionEnv(cmd.Env, req.Resume)
 	stderr := &tail{limit: 8 << 10}
 	cmd.Stderr = stderr
 

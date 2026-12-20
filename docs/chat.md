@@ -20,6 +20,8 @@ Each message to the bot becomes a turn of the agent's current session, and the r
 | `/bug` | Where to report a bug or suggest an idea: GitHub issues or den@bazutya.com |
 | `/help` | What the bot does |
 
+A long command, such as a large download, the agent runs with `den run`, and its turn ends. Its line in the chat says what runs and since when; when it ends, the agent gets its output in a new turn and tells you what came of it, while you talk to it meanwhile. den stops such a command after 24 hours, and when den restarts, the agent hears that it stopped.
+
 When you reply to a message, the agent sees which one you mean. Photos, voice messages, and files you send are saved in the agent's `inbox/`; a photo also goes to a model that takes images, and a voice message comes with its transcript when [speech-to-text](voice.md) is set up. Telegram lets a bot download files up to 20 MB, and the agent sends files up to 50 MB.
 
 A chat session is an ordinary fx session: `den fx` opens the agent in your terminal, and `den fx session resume` continues a session there.

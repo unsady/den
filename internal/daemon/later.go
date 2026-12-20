@@ -106,7 +106,7 @@ func (d *daemon) mapLater(req MapRequest, what string, answer error) {
 		delete(d.grants, run)
 		d.mu.Unlock()
 	}()
-	d.runStarted(run, req.Session, req.Model, req.Items)
+	d.runStarted(run, &backgroundRun{kind: mapKind, session: req.Session, label: req.Model, total: req.Items})
 
 	d.wg.Add(1)
 	defer d.wg.Done()
