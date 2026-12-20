@@ -137,6 +137,7 @@ func (c *Chat) runBackground(ctx context.Context, telegram *notify.Telegram, tas
 			Effort:   m.Effort,
 			Resume:   session,
 			Answered: c.answered(session),
+			Timeout:  c.cfg.TurnTimeout,
 		})
 		agent.Close()
 		note := MemoryNote(memory.Changed(c.cfg, stamp), c.Remembered(session, started))

@@ -8,6 +8,8 @@ release notes.
 
 ### Changed
 
+- A chat turn no longer stops after 30 minutes while the agent works, such as when it waits for a long download: a turn ends when the agent does nothing for 20 minutes, and a chat turn runs at most 4 hours.
+
 - The agent does only what you asked: it no longer test-runs its own scripts, spot-checks a model's answers, or tries a batch on a few items before running it.
 
 - The agent writes rules into its memory, skills and notes plainly: no dates, no tags such as "(user asked)", no quotes of your words.
