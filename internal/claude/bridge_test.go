@@ -806,20 +806,56 @@ func TestInterruptedWhileToolsRanResumes(t *testing.T) {
 	h := setup(t, "tool")
 
 	_, body := h.ask(true, user("what is alpha?"))
-	if first := parse(t, body); first.finish != "tool_calls" {
+	first := parse(t, body)
+	if first.finish != "tool_calls" {
 		t.Fatalf("first answer = %+v", first)
 	}
 
-	// fx stopped the turn while the tool ran and keeps nothing of it.
-	status, body := h.ask(true, user("what is alpha?"), user("go on"))
+	// fx stopped the turn while the tool ran, and tells of it: the call
+	// with a note of what had run, its notice, and that the turn ended.
+	stopped := asked(first.calls)
+	stopped["content"] = "Interrupted by user after completing 1 tool call: read_file."
+	status, body := h.ask(true, user("what is alpha?"), stopped, result(first.calls[0].ID, "aborted"), user("<turn_aborted>"), user("go on"))
 	if status != 200 {
 		t.Fatalf("status %d: %s", status, body)
 	}
-	log := h.waitLog(`"content":"go on"`)
+	log := h.waitLog(`go on`)
 	_, sid, _ := strings.Cut(log, "init ")
 	sid, _, _ = strings.Cut(sid, "\n")
 	if !strings.Contains(log, "interrupt\n") || !strings.Contains(log, "--resume "+sid) {
 		t.Errorf("want claude interrupted and resumed from %q:\n%s", sid, log)
+	}
+	if strings.Contains(log, "Interrupted by user") {
+		t.Errorf("claude got fx's account of the stopped turn:\n%s", log)
+	}
+}
+
+func TestStoppedReplyResumesPastFxAccount(t *testing.T) {
+	c := withState(t)
+	hi := message{Role: "user", Content: json.RawMessage(`"hi"`)}
+	note := message{Role: "assistant", Content: json.RawMessage(`"Interrupted by user after completing 1 tool call: shell."`)}
+	aborted := message{Role: "user", Content: json.RawMessage(`"<turn_aborted>"`)}
+	again := message{Role: "user", Content: json.RawMessage(`"again"`)}
+	other := message{Role: "assistant", Content: json.RawMessage(`""`), ToolCalls: []toolCall{{ID: "call_x"}}}
+	msgs := []message{hi, note, aborted, again}
+	fps := []string{fingerprint(hi), fingerprint(note), fingerprint(aborted), fingerprint(again)}
+
+	// A reply stopped mid-stream has no echo: fx's text of it is not claude's.
+	c.bridge.closed = []*closedSession{{conv: "a", model: "sonnet", claudeID: "x", seen: []string{fingerprint(hi)}}}
+	if cs, tail, why := c.reopen(msgs, fps, "a"); cs == nil || len(tail) != 2 {
+		t.Fatalf("not resumed past fx's account: %v, %v, %s", cs, tail, why)
+	}
+
+	// A call claude did not make is not fx's account.
+	c.bridge.closed = []*closedSession{{conv: "a", model: "sonnet", claudeID: "x", seen: []string{fingerprint(hi)}}}
+	if cs, _, _ := c.reopen([]message{hi, other, again}, []string{fingerprint(hi), fingerprint(other), fingerprint(again)}, "a"); cs != nil {
+		t.Errorf("resumed past a call claude did not make")
+	}
+
+	// A finished reply is claude's own: fx sends it back as it was.
+	c.bridge.closed = []*closedSession{{conv: "a", model: "sonnet", claudeID: "x", seen: []string{fingerprint(hi)}, echo: fingerprint(message{Role: "assistant", Content: json.RawMessage(`"Hello"`)})}}
+	if cs, _, _ := c.reopen(msgs, fps, "a"); cs != nil {
+		t.Errorf("resumed with another answer in place of claude's")
 	}
 }
 
