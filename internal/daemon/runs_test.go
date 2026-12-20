@@ -70,8 +70,8 @@ func TestRunLineLeavesWhenTheRunEnds(t *testing.T) {
 		ctx:      ctx,
 		cfg:      config.Config{State: t.TempDir(), Secrets: t.TempDir()},
 		events:   hub,
-		maps:     map[string]*mapRun{},
-		mapsWake: make(chan struct{}, 1),
+		runs:     map[string]*backgroundRun{},
+		runsWake: make(chan struct{}, 1),
 	}
 	defer func() {
 		cancel()
@@ -91,7 +91,7 @@ func TestRunLineLeavesWhenTheRunEnds(t *testing.T) {
 		}
 	}
 
-	d.runStarted("r1", "chat", "flash", 3)
+	d.runStarted("r1", &backgroundRun{kind: mapKind, session: "chat", label: "flash", total: 3})
 	if e := next(); e.Type != events.Run || e.Session != "chat" || e.Text == "" {
 		t.Fatalf("start: %+v", e)
 	}

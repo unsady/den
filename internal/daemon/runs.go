@@ -13,18 +13,20 @@ import (
 	"github.com/unsady/den/internal/notify"
 )
 
-// What den shows while den map runs in its background: in the app, a line
-// in the session that started the runs; in Telegram, one message with a
-// line for each run whose session's replies go there, which den deletes
-// once none is left.
+// What den shows while den map and den run go on in its background: in the
+// app, a line in the session that started the runs; in Telegram, one
+// message with a line for each run whose session's replies go there, which
+// den deletes once none is left.
 
 // runsEvery is how often den edits the message, so Telegram does not
 // refuse the edits as too many.
 var runsEvery = 10 * time.Second
 
-// mapRun is one den map run in den's background, as its last progress
-// report says.
-type mapRun struct {
+// backgroundRun is one den map or den run in den's background; a den map
+// run is as far as its last progress report says.
+type backgroundRun struct {
+	// kind is the command, den map or den run.
+	kind string
 	// session is the session whose agent started the run.
 	session string
 	label   string
@@ -32,17 +34,20 @@ type mapRun struct {
 	done    int
 	total   int
 	failed  int
+	// stop stops a den run.
+	stop func()
 }
 
 // runStarted adds a run to the message, and starts showing the message
 // when it is the first.
-func (d *daemon) runStarted(run, session, label string, total int) {
+func (d *daemon) runStarted(id string, r *backgroundRun) {
+	r.started = time.Now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.maps[run] = &mapRun{session: session, label: label, started: time.Now(), total: total}
-	d.mapsChanged = true
-	if !d.mapsShown {
-		d.mapsShown = true
+	d.runs[id] = r
+	d.runsChanged = true
+	if !d.runsShown {
+		d.runsShown = true
 		d.wg.Add(1)
 		go d.showRuns()
 	}
@@ -54,10 +59,10 @@ func (d *daemon) runStarted(run, session, label string, total int) {
 func (d *daemon) runProgress(run string, done, total, failed int) bool {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	r, ok := d.maps[run]
+	r, ok := d.runs[run]
 	if ok {
 		r.done, r.total, r.failed = done, total, failed
-		d.mapsChanged = true
+		d.runsChanged = true
 	}
 	return ok
 }
@@ -66,8 +71,8 @@ func (d *daemon) runProgress(run string, done, total, failed int) bool {
 // came of it.
 func (d *daemon) runEnded(run string) {
 	d.mu.Lock()
-	delete(d.maps, run)
-	d.mapsChanged = true
+	delete(d.runs, run)
+	d.runsChanged = true
 	d.mu.Unlock()
 	d.wakeRuns()
 }
@@ -76,7 +81,7 @@ func (d *daemon) runEnded(run string) {
 // next edit: a run's start and end are rare.
 func (d *daemon) wakeRuns() {
 	select {
-	case d.mapsWake <- struct{}{}:
+	case d.runsWake <- struct{}{}:
 	default:
 	}
 }
@@ -93,15 +98,15 @@ func (d *daemon) showRuns() {
 	for {
 		d.mu.Lock()
 		// Copies, since the runs' progress changes under d.mu.
-		runs := map[string]*mapRun{}
-		for k, r := range d.maps {
+		runs := map[string]*backgroundRun{}
+		for k, r := range d.runs {
 			c := *r
 			runs[k] = &c
 		}
-		changed, left := d.mapsChanged, len(d.maps)
-		d.mapsChanged = false
+		changed, left := d.runsChanged, len(d.runs)
+		d.runsChanged = false
 		// A run that starts after this shows in a message of its own.
-		d.mapsShown = left > 0
+		d.runsShown = left > 0
 		d.mu.Unlock()
 
 		if changed || left == 0 {
@@ -126,25 +131,25 @@ func (d *daemon) showRuns() {
 		select {
 		case <-d.ctx.Done():
 			d.mu.Lock()
-			d.mapsShown = false
+			d.runsShown = false
 			d.mu.Unlock()
 			return
 		case <-t.C:
-		case <-d.mapsWake:
+		case <-d.runsWake:
 		}
 	}
 }
 
 // telegramRuns keeps the runs whose sessions' replies go to Telegram.
-func (d *daemon) telegramRuns(runs map[string]*mapRun) map[string]*mapRun {
-	maps.DeleteFunc(runs, func(_ string, r *mapRun) bool { return !d.chat.ToTelegram(r.session) })
+func (d *daemon) telegramRuns(runs map[string]*backgroundRun) map[string]*backgroundRun {
+	maps.DeleteFunc(runs, func(_ string, r *backgroundRun) bool { return !d.chat.ToTelegram(r.session) })
 	return runs
 }
 
 // showRunsIn puts the runs whose replies go to Telegram in its message id,
 // posting it when there is none and deleting it when no run is left. It
 // returns the message's id, 0 once there is none.
-func (d *daemon) showRunsIn(id int64, runs map[string]*mapRun) int64 {
+func (d *daemon) showRunsIn(id int64, runs map[string]*backgroundRun) int64 {
 	telegram, err := notify.Load(d.cfg)
 	if err != nil {
 		return id
@@ -164,14 +169,14 @@ func (d *daemon) showRunsIn(id int64, runs map[string]*mapRun) int64 {
 		err = telegram.Edit(ctx, id, runsText(runs))
 	}
 	if err != nil {
-		log.Printf("map runs: %v", err)
+		log.Printf("background runs: %v", err)
 	}
 	return id
 }
 
 // sessionRuns gives each session that started runs its line for the app,
 // the runs one after another, the oldest first.
-func sessionRuns(runs map[string]*mapRun) map[string]string {
+func sessionRuns(runs map[string]*backgroundRun) map[string]string {
 	lines := map[string]string{}
 	for _, r := range sorted(runs) {
 		if r.session == "" {
@@ -180,29 +185,33 @@ func sessionRuns(runs map[string]*mapRun) map[string]string {
 		if lines[r.session] != "" {
 			lines[r.session] += "; "
 		}
-		lines[r.session] += "den map · " + r.line()
+		lines[r.session] += r.kind + " · " + r.line()
 	}
 	return lines
 }
 
 // runsText lists the runs, the oldest first.
-func runsText(runs map[string]*mapRun) string {
-	lines := []string{"🗂 den map"}
+func runsText(runs map[string]*backgroundRun) string {
+	var lines []string
 	for _, r := range sorted(runs) {
-		lines = append(lines, r.line())
+		lines = append(lines, "🗂 "+r.kind+" · "+r.line())
 	}
 	return strings.Join(lines, "\n")
 }
 
 // sorted lists the runs, the oldest first.
-func sorted(runs map[string]*mapRun) []*mapRun {
+func sorted(runs map[string]*backgroundRun) []*backgroundRun {
 	list := slices.Collect(maps.Values(runs))
-	slices.SortFunc(list, func(a, b *mapRun) int { return a.started.Compare(b.started) })
+	slices.SortFunc(list, func(a, b *backgroundRun) int { return a.started.Compare(b.started) })
 	return list
 }
 
-// line says how far r is: "deepseek-v4.1-flash · 38 of 54 · 1 failed".
-func (r *mapRun) line() string {
+// line says how far r is: "deepseek-v4.1-flash · 38 of 54 · 1 failed", or
+// for a den run "./fetch.sh · since 14:05".
+func (r *backgroundRun) line() string {
+	if r.kind == runKind {
+		return r.label + " · since " + r.started.Format("15:04")
+	}
 	line := fmt.Sprintf("%s · %d of %d", r.label, r.done, r.total)
 	if r.failed > 0 {
 		line += fmt.Sprintf(" · %d failed", r.failed)

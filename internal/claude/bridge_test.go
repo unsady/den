@@ -841,13 +841,20 @@ func TestStoppedReplyResumesPastFxAccount(t *testing.T) {
 	fps := []string{fingerprint(hi), fingerprint(note), fingerprint(aborted), fingerprint(again)}
 
 	// A reply stopped mid-stream has no echo: fx's text of it is not claude's.
-	c.bridge.closed = []*closedSession{{conv: "a", model: "sonnet", claudeID: "x", seen: []string{fingerprint(hi)}}}
+	c.bridge.closed = []*closedSession{{conv: "a", model: "sonnet", claudeID: "x", seen: []string{fingerprint(hi)}, interrupted: true}}
 	if cs, tail, why := c.reopen(msgs, fps, "a"); cs == nil || len(tail) != 2 {
 		t.Fatalf("not resumed past fx's account: %v, %v, %s", cs, tail, why)
 	}
 
-	// A call claude did not make is not fx's account.
+	// Without an interruption, such as when claude exited after its tools
+	// ran, a reply claude did not write is not fx's account of one.
 	c.bridge.closed = []*closedSession{{conv: "a", model: "sonnet", claudeID: "x", seen: []string{fingerprint(hi)}}}
+	if cs, _, _ := c.reopen(msgs, fps, "a"); cs != nil {
+		t.Errorf("resumed past a reply of a turn nobody stopped")
+	}
+
+	// A call claude did not make is not fx's account.
+	c.bridge.closed = []*closedSession{{conv: "a", model: "sonnet", claudeID: "x", seen: []string{fingerprint(hi)}, interrupted: true}}
 	if cs, _, _ := c.reopen([]message{hi, other, again}, []string{fingerprint(hi), fingerprint(other), fingerprint(again)}, "a"); cs != nil {
 		t.Errorf("resumed past a call claude did not make")
 	}
