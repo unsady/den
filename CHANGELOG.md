@@ -10,6 +10,10 @@ release notes.
 
 - The agent runs a long command, such as a large download, in den's background with `den run` and tells you what came of it when it ends, instead of keeping its turn busy while it waits. A den map run stopped by a restart of den now says so.
 
+- With a Claude subscription, a chat whose turn was stopped, by you or by den, while the agent wrote or ran a command goes on with your next message instead of saying it cannot continue.
+
+- The agent reads pages that a server sends compressed with zstd in large blocks, which used to stop the agent's turn with an error.
+
 - A chat turn no longer stops after 30 minutes while the agent works, such as when it waits for a long download: a turn ends when the agent does nothing for 20 minutes, and a chat turn runs at most 4 hours.
 
 - The agent does only what you asked: it no longer test-runs its own scripts, spot-checks a model's answers, or tries a batch on a few items before running it.
