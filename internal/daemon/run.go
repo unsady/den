@@ -5,11 +5,10 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
 	"os/exec"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -133,7 +132,7 @@ func (d *daemon) runDone(id string, run *backgroundRun, log string, err, ended e
 	}
 
 	agent := fmt.Sprintf("[den: den run %s, `%s`, %s. The end of its output is quoted below; all of it is in %s. %s]\n%s",
-		id, run.label, how, log, approve.Done, approve.Quote(tailFile(log, 4000)))
+		id, run.label, how, log, approve.Done, approve.Quote(d.tailLog(log, 4000)))
 	user := fmt.Sprintf("🗂 %s %s", run.label, how)
 	if d.ctx.Err() != nil {
 		// The questions den holds reports for do not outlive it, so den
@@ -197,17 +196,16 @@ func home(env []string) string {
 	return ""
 }
 
-// tailFile is the end of the file at path, at most n bytes, from a line's
-// start.
-func tailFile(path string, n int64) string {
-	f, err := os.Open(path)
+// tailLog is the end of a run's log, at most n bytes, from a line's start.
+// The agent's tail reads it: the log is in the agent's home, where the
+// agent can put a link to a file only root may read in its place.
+func (d *daemon) tailLog(log string, n int) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	cmd, err := proc.Command(ctx, d.cfg, "tail", "-c", strconv.Itoa(n+1), log)
 	if err != nil {
 		return ""
 	}
-	defer f.Close()
-	if info, err := f.Stat(); err == nil && info.Size() > n {
-		f.Seek(info.Size()-n-1, io.SeekStart)
-	}
-	data, _ := io.ReadAll(f)
-	return tail(string(data), int(n))
+	out, _ := cmd.Output()
+	return tail(string(out), n)
 }
