@@ -101,3 +101,16 @@ func TestRunLineLeavesWhenTheRunEnds(t *testing.T) {
 		t.Fatalf("end: %+v", e)
 	}
 }
+
+// A session's runs each take a line of their own, the oldest first.
+func TestSessionRunsLines(t *testing.T) {
+	now := time.Date(2026, 12, 21, 14, 5, 0, 0, time.Local)
+	lines := sessionRuns(map[string]*backgroundRun{
+		"b": {kind: runKind, session: "s1", label: "Fetch the reviews", started: now.Add(time.Minute)},
+		"a": {kind: mapKind, session: "s1", label: "Sort the job ads", started: now, done: 3, total: 9},
+	})
+	want := "den map · Sort the job ads · 3 of 9\nden run · Fetch the reviews · since 14:06"
+	if lines["s1"] != want {
+		t.Errorf("lines %q, want %q", lines["s1"], want)
+	}
+}

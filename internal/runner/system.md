@@ -9,7 +9,7 @@
 - `~/space/notes/` is your memory of the user. Search it first with `rg`, using English words; when nothing is found, search `~/archive`, past chats in any language.
 - Before you use a skill, read its whole SKILL.md and follow it.
 - `web_fetch` gets no text from pages built by JavaScript; read those with `lightpanda fetch --dump markdown <url>`.
-- Run a command that takes minutes, such as a large download, with `den run <command>`: den tells you in a new message when it ends.
+- Run a command that takes minutes, such as a large download, with `den run "<title>" <command>`, the title a few words on what it does: den tells you in a new message when it ends.
 
 # Replies
 

@@ -30,7 +30,7 @@ Say defect only when the review describes something broken or failing; complaint
 ## 3. Run them
 
 ```bash
-den map -p @.data/reviews-prompt.md .data/reviews.jsonl
+den map "Find defects in lamp reviews" -p @.data/reviews-prompt.md .data/reviews.jsonl
 ```
 
 - A run waits for the user to allow it, unless they allowed that model for good. Its answer says what to do next.
@@ -49,7 +49,7 @@ If a run stops, `--resume` asks only about the items without an answer. The mode
 
 ## Decision models: typed questions
 
-`den about` lists the decision models the user connected, if any. A decision model answers typed questions with the probability of each answer instead of following instructions; it writes no text, so it cannot extract a field or give a reason. Ask one with `den map --model <decision model> --questions @file` instead of `-p`, an object of questions by name:
+`den about` lists the decision models the user connected, if any. A decision model answers typed questions with the probability of each answer instead of following instructions; it writes no text, so it cannot extract a field or give a reason. Ask one with `den map "<title>" --model <decision model> --questions @file <items.jsonl>` instead of `-p`, an object of questions by name:
 
 ```json
 {

@@ -34,13 +34,13 @@ Usage:
                                 such as github; prints the response body
   den search [-n <count>] [--json] <query>
                                 Search the web through the services den has keys for
-  den map -p <instructions>|@<file> [--model <provider/model>] [--out <file>] [--workers 6] [--resume] <items.jsonl>
+  den map <title> -p <instructions>|@<file> [--model <provider/model>] [--out <file>] [--workers 6] [--resume] <items.jsonl>
                                 Ask a cheap model about each line in its own short
                                 request and write one JSON answer per item
-  den map --model <decision model> --questions <JSON>|@<file> [--out <file>] [--workers 6] [--resume] <items.jsonl>
+  den map <title> --model <decision model> --questions <JSON>|@<file> [--out <file>] [--workers 6] [--resume] <items.jsonl>
                                 Ask a decision model, which den about lists, typed
                                 questions about each line
-  den run <command>             Run a long command in den's background; den tells
+  den run <title> <command>     Run a long command in den's background; den tells
                                 the session when it ends, with its output
   den run ls                    The den runs that go on
   den run stop <id>

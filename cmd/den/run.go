@@ -34,19 +34,21 @@ func runCommand(cfg config.Config, args []string) error {
 				return err
 			}
 			for _, r := range runs {
-				fmt.Printf("%s  since %s  %s\n", r.ID, r.Started.Local().Format("15:04"), r.Command)
+				fmt.Printf("%s  since %s  %s\n", r.ID, r.Started.Local().Format("15:04"), r.Title)
 			}
 			return nil
 		case "--":
 			args = args[1:]
 		}
 	}
-	if len(args) == 0 {
-		return errors.New("usage: den run <command>")
+	if len(args) < 2 {
+		return errors.New("usage: den run <title> <command>, where the title says in a few words what it does")
 	}
 
-	// One argument is a script, as the agent wrote it; several are a
-	// command and its arguments, which bash must get as they are.
+	// The title is what the user sees of the run. After it, one argument
+	// is a script, as the agent wrote it; several are a command and its
+	// arguments, which bash must get as they are.
+	title, args := args[0], args[1:]
 	command := args[0]
 	if len(args) > 1 {
 		command = shellJoin(args)
@@ -56,7 +58,7 @@ func runCommand(cfg config.Config, args []string) error {
 		return err
 	}
 	var reply daemon.RunReply
-	req := daemon.RunRequest{Command: command, Dir: dir, Session: os.Getenv("DEN_SESSION")}
+	req := daemon.RunRequest{Title: title, Command: command, Dir: dir, Session: os.Getenv("DEN_SESSION")}
 	if err := client.New(cfg).Wait(time.Minute).Do(http.MethodPost, "/run", req, &reply); err != nil {
 		return fmt.Errorf("not run: %w", err)
 	}

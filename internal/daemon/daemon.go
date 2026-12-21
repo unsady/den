@@ -944,6 +944,8 @@ type ProgressRequest struct {
 // MapRequest is the body of POST /map: a den map run the user allows before
 // it spends their subscription.
 type MapRequest struct {
+	// Title says in a few words what the run does, for the user.
+	Title        string `json:"title"`
 	Provider     string `json:"provider"`
 	Model        string `json:"model"`
 	Effort       string `json:"effort"`

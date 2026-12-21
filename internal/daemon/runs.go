@@ -174,8 +174,8 @@ func (d *daemon) showRunsIn(id int64, runs map[string]*backgroundRun) int64 {
 	return id
 }
 
-// sessionRuns gives each session that started runs its line for the app,
-// the runs one after another, the oldest first.
+// sessionRuns gives each session that started runs its text for the app,
+// a line for each run, the oldest first.
 func sessionRuns(runs map[string]*backgroundRun) map[string]string {
 	lines := map[string]string{}
 	for _, r := range sorted(runs) {
@@ -183,7 +183,7 @@ func sessionRuns(runs map[string]*backgroundRun) map[string]string {
 			continue
 		}
 		if lines[r.session] != "" {
-			lines[r.session] += "; "
+			lines[r.session] += "\n"
 		}
 		lines[r.session] += r.kind + " · " + r.line()
 	}
@@ -206,8 +206,8 @@ func sorted(runs map[string]*backgroundRun) []*backgroundRun {
 	return list
 }
 
-// line says how far r is: "deepseek-v4.1-flash · 38 of 54 · 1 failed", or
-// for a den run "./fetch.sh · since 14:05".
+// line says how far r is: "Sort the job ads · 38 of 54 · 1 failed", or
+// for a den run "Download the archive · since 14:05".
 func (r *backgroundRun) line() string {
 	if r.kind == runKind {
 		return r.label + " · since " + r.started.Format("15:04")
