@@ -36,6 +36,8 @@ release notes.
 
 - Steps say what a command does, such as "Saving notes" or "Opening BBC article", instead of "Running git" or "Running curl".
 
+- The agent runs on fx 0.0.21: it sees the errors and summaries at the end of long results, follows changes to `AGENTS.md` without a restart, and after a crash a chat keeps the messages you sent.
+
 ## v0.20.0
 
 ### Changed

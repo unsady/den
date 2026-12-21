@@ -16,7 +16,7 @@ import (
 // stepVerbs start the lines fx writes for its steps.
 var stepVerbs = []string{
 	"Running ", "Reading ", "Writing ", "Editing ", "Searching ", "Fetching ",
-	"Opening ", "Using toolbox", "Installing skill ", "Asking", "Waiting for ",
+	"Loading ", "Using toolbox", "Installing skill ", "Asking", "Waiting for ",
 }
 
 var (
@@ -103,13 +103,13 @@ func step(line string) (string, bool) {
 		}
 		query, _, _ := strings.Cut(rest, " | ")
 		return "Searching “" + clipRunes(query, 60) + "”", true
-	case "Opening ":
-		// fx opens a skill, an MCP server, or a tool from its toolbox; before
+	case "Loading ":
+		// fx loads a skill, an MCP server, or a tool from its toolbox; before
 		// it knows which, it names the toolbox itself.
 		if rest == "" || rest == "toolbox" {
 			return "Using a skill", true
 		}
-		return "Using " + rest, true
+		return "Using " + strings.TrimPrefix(rest, "skill "), true
 	case "Using toolbox":
 		return "Using a skill", true
 	case "Installing skill ":
