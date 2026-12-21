@@ -24,12 +24,12 @@ import (
 
 // Version is the claude release den runs. Raising it makes den download
 // the new one at its next start.
-const Version = "2.1.347"
+const Version = "2.1.354"
 
 // sums are the sha256 of the pinned release's binary, by GOARCH.
 var sums = map[string]string{
-	"arm64": "de4bc35db98b4fe09ebfb22ef405aa2f713b6fb51789540b82af90d765c34874",
-	"amd64": "4e4eea994ca6eb684ac161b897e1871aa286d900b57cd7a0a813c96cdc394fb9",
+	"arm64": "55193c39ec51dd1c4629b69717761f1ce4ff2fa1f119f8d9d99e5a23c27546ef",
+	"amd64": "90de4f327e39b750d9592f5c5254b398f43b5dbc6faa91dc688b7006966ed7e5",
 }
 
 // platforms name the release's build for each GOARCH.
