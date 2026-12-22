@@ -33,6 +33,8 @@ var runLimit = 24 * time.Hour
 // RunRequest is the body of POST /run: a command for den to run in its
 // background, so the agent's turn need not wait for it.
 type RunRequest struct {
+	// Title says in a few words what the command does, for the user.
+	Title   string `json:"title"`
 	Command string `json:"command"`
 	Dir     string `json:"dir"`
 	// Session is the DEN_SESSION of the agent, which den tells when the
@@ -53,7 +55,7 @@ type RunReply struct {
 // RunInfo is a den run that goes on, as GET /run lists it.
 type RunInfo struct {
 	ID      string    `json:"id"`
-	Command string    `json:"command"`
+	Title   string    `json:"title"`
 	Session string    `json:"session"`
 	Started time.Time `json:"started"`
 }
@@ -67,6 +69,9 @@ func (d *daemon) serveRun(w http.ResponseWriter, r *http.Request) error {
 	}
 	if strings.TrimSpace(req.Command) == "" {
 		return api.Errorf(http.StatusBadRequest, "den run needs a command")
+	}
+	if strings.TrimSpace(req.Title) == "" {
+		return api.Errorf(http.StatusBadRequest, "den run needs a title that says what the command does")
 	}
 
 	s, err := d.db.Session(d.ctx, req.Session)
@@ -96,7 +101,7 @@ func (d *daemon) serveRun(w http.ResponseWriter, r *http.Request) error {
 
 	log := home(cmd.Env) + "/.cache/den/runs/" + id + ".log"
 	var stopped atomic.Bool
-	run := &backgroundRun{kind: runKind, session: req.Session, label: label(req.Command), stop: func() {
+	run := &backgroundRun{kind: runKind, session: req.Session, label: label(req.Title), stop: func() {
 		stopped.Store(true)
 		cancel()
 	}}
@@ -131,7 +136,7 @@ func (d *daemon) runDone(id string, run *backgroundRun, log string, err, ended e
 		how = "ended after " + took.String()
 	}
 
-	agent := fmt.Sprintf("[den: den run %s, `%s`, %s. The end of its output is quoted below; all of it is in %s. %s]\n%s",
+	agent := fmt.Sprintf("[den: den run %s, %q, %s. The end of its output is quoted below; all of it is in %s. %s]\n%s",
 		id, run.label, how, log, approve.Done, approve.Quote(d.tailLog(log, 4000)))
 	user := fmt.Sprintf("🗂 %s %s", run.label, how)
 	if d.ctx.Err() != nil {
@@ -168,7 +173,7 @@ func (d *daemon) serveRuns(w http.ResponseWriter, r *http.Request) error {
 	list := []RunInfo{}
 	for id, run := range d.runs {
 		if run.kind == runKind {
-			list = append(list, RunInfo{ID: id, Command: run.label, Session: run.session, Started: run.started})
+			list = append(list, RunInfo{ID: id, Title: run.label, Session: run.session, Started: run.started})
 		}
 	}
 	d.mu.Unlock()
@@ -176,7 +181,7 @@ func (d *daemon) serveRuns(w http.ResponseWriter, r *http.Request) error {
 	return api.JSON(w, http.StatusOK, list)
 }
 
-// label is the start of a command's first line, for den's lines and
+// label is the start of a title's first line, for den's lines and
 // messages about its run.
 func label(command string) string {
 	line, _, _ := strings.Cut(strings.TrimSpace(command), "\n")

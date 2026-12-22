@@ -69,11 +69,11 @@ func call(t *testing.T, d *daemon, method, path string, in, out any) {
 	}
 }
 
-// startRun starts command as a den run of session.
+// startRun starts command as a den run of session, titled as the command.
 func startRun(t *testing.T, d *daemon, session, command string) RunReply {
 	t.Helper()
 	var reply RunReply
-	call(t, d, http.MethodPost, "/run", RunRequest{Command: command, Dir: t.TempDir(), Session: session}, &reply)
+	call(t, d, http.MethodPost, "/run", RunRequest{Title: command, Command: command, Dir: t.TempDir(), Session: session}, &reply)
 	return reply
 }
 
@@ -108,7 +108,7 @@ func TestRunTellsTheSession(t *testing.T) {
 	}
 
 	inbox := told(t, d, 2)
-	for i, want := range []string{"den run " + fast.ID + ", `echo one; exit 3`, failed with exit code 3", "den run " + slow.ID + ", `sleep 0.5; echo two`, ended"} {
+	for i, want := range []string{"den run " + fast.ID + ", \"echo one; exit 3\", failed with exit code 3", "den run " + slow.ID + ", \"sleep 0.5; echo two\", ended"} {
 		m := inbox[i]
 		if m.Session != "s1" || !strings.Contains(m.Text, want) || m.Notice == "" {
 			t.Errorf("message %d: %+v, want one with %q", i, m, want)
@@ -130,7 +130,7 @@ func TestRunStop(t *testing.T) {
 
 	var list []RunInfo
 	call(t, d, http.MethodGet, "/run", nil, &list)
-	if len(list) != 1 || list[0].ID != run.ID || list[0].Command != "sleep 30" {
+	if len(list) != 1 || list[0].ID != run.ID || list[0].Title != "sleep 30" {
 		t.Fatalf("list %+v", list)
 	}
 
@@ -162,5 +162,17 @@ func TestRunInAJob(t *testing.T) {
 	d, _ := runDaemon(t)
 	if reply := startRun(t, d, "j1", "sleep 30"); !reply.Here || reply.ID != "" {
 		t.Fatalf("reply %+v, want the agent to run it", reply)
+	}
+}
+
+// den refuses a run with no title, which the user would see as a bare
+// command.
+func TestRunNeedsTitle(t *testing.T) {
+	d, _ := runDaemon(t)
+	body, _ := json.Marshal(RunRequest{Command: "sleep 1", Dir: t.TempDir(), Session: "s1"})
+	rec := httptest.NewRecorder()
+	d.routes().ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/run", bytes.NewReader(body)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
 	}
 }

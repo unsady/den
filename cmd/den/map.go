@@ -48,18 +48,24 @@ func mapCommand(cfg config.Config, args []string) error {
 		return err
 	}
 
+	// The title, first, is what the user sees of the run.
+	if len(rest) != 2 || strings.TrimSpace(rest[0]) == "" {
+		return errors.New("map needs a title that says in a few words what the run does, then one JSONL file of items")
+	}
+	title, items := rest[0], rest[1]
+
 	var instructions string
 	var typed json.RawMessage
 	if _, ok := models.Decides(provider.name); ok {
-		if len(rest) != 1 || *questions == "" || *prompt != "" {
-			return errors.New("a decision model takes --questions instead of -p, and one JSONL file of items")
+		if *questions == "" || *prompt != "" {
+			return errors.New("a decision model takes --questions instead of -p")
 		}
 		if typed, instructions, err = mapQuestions(*questions); err != nil {
 			return err
 		}
 	} else {
-		if len(rest) != 1 || *prompt == "" || *questions != "" {
-			return errors.New("map needs -p with the instructions and one JSONL file of items; --questions works only with a decision model, which den about lists")
+		if *prompt == "" || *questions != "" {
+			return errors.New("map needs -p with the instructions; --questions works only with a decision model, which den about lists")
 		}
 		if instructions, err = readArg(*prompt); err != nil {
 			return err
@@ -76,12 +82,12 @@ func mapCommand(cfg config.Config, args []string) error {
 		*workers = claudeWorkers
 	}
 
-	data, err := os.ReadFile(rest[0])
+	data, err := os.ReadFile(items)
 	if err != nil {
 		return err
 	}
 	if *out == "" {
-		*out = strings.TrimSuffix(rest[0], ".jsonl") + ".out.jsonl"
+		*out = strings.TrimSuffix(items, ".jsonl") + ".out.jsonl"
 	}
 
 	// Every run spends the user's subscription or money, so the user
@@ -93,11 +99,12 @@ func mapCommand(cfg config.Config, args []string) error {
 		return err
 	}
 	ask := daemon.MapRequest{
+		Title:        title,
 		Provider:     provider.name,
 		Model:        provider.model,
 		Effort:       *effort,
 		Workers:      *workers,
-		File:         rest[0],
+		File:         items,
 		Instructions: instructions,
 		Args:         args,
 		Dir:          dir,
@@ -139,7 +146,7 @@ func mapCommand(cfg config.Config, args []string) error {
 	// A run in den's background tells den how far it is; den quotes its
 	// output to the agent, which needs only the result.
 	if *run == "" {
-		fmt.Fprintf(os.Stderr, "Asking %s/%s about each item of %s…\n", provider.name, provider.model, rest[0])
+		fmt.Fprintf(os.Stderr, "Asking %s/%s about each item of %s…\n", provider.name, provider.model, items)
 	}
 	sum, err := mapper.Run(ctx, opts, bytes.NewReader(data), *out)
 	printMapSummary(os.Stdout, *out, provider, sum)

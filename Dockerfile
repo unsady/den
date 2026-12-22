@@ -33,9 +33,9 @@ RUN git init -q /src && cd /src && \
 FROM debian:trixie-slim AS downloads
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && \
     rm -rf /var/lib/apt/lists/*
-ARG LIGHTPANDA_VERSION=1.0.9
-ARG LIGHTPANDA_SHA256_AARCH64=af6c0a208abc64420b9d328e7eda5cf5da8e46d61862a74a4358b2368859a6b5
-ARG LIGHTPANDA_SHA256_X86_64=539417b087307056f3291b0792bfc4e50bec3cb408415b1fbc9af8ad66d58b06
+ARG LIGHTPANDA_VERSION=1.0.10
+ARG LIGHTPANDA_SHA256_AARCH64=3e48324f29e8894e37794f32d6169b8f5a69bbbeda4744389f8511f0ce6c1260
+ARG LIGHTPANDA_SHA256_X86_64=72b2d02b9deddbd168e9aef5ee57636fd016585413d26f6d5846d48944343e82
 RUN arch=$(uname -m); \
     case "$arch" in \
         aarch64) sum=$LIGHTPANDA_SHA256_AARCH64 ;; \
@@ -53,9 +53,9 @@ RUN arch=$(uname -m); \
 # them, so den runs fx code that upstream released.
 # A Linux fx at build/fx, such as one built from an fx checkout, takes its
 # place.
-ARG FX_VERSION=v0.0.20-den.6
-ARG FX_SHA256_AARCH64=00b80fedc4a7013fc248da0a1bef64d6c87384218d00f00ffb915dea0f44ee78
-ARG FX_SHA256_X86_64=33f107b315446925e2f3cbb9515f87330550aca4c75a0c16d76d2ae2c511fde9
+ARG FX_VERSION=v0.0.21-den.1
+ARG FX_SHA256_AARCH64=c52ee94e7507f719c99d818b833d3747bbda3e9875d063251ea159a13db48824
+ARG FX_SHA256_X86_64=92b692f0b2641128f35884c94e87cc9b68299a58e985185e2f486cd08b663373
 COPY build/ /tmp/build/
 RUN if [ -f /tmp/build/fx ]; then \
         cp /tmp/build/fx /fx; \

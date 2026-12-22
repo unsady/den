@@ -8,7 +8,11 @@ release notes.
 
 ### Changed
 
+- With a Claude subscription, `opus` and `sonnet` are now Claude Opus 5.6 and Sonnet 5.6, and den suggests Sonnet 5.6 for an Anthropic API key.
+
 - The agent runs a long command, such as a large download, in den's background with `den run` and tells you what came of it when it ends, instead of keeping its turn busy while it waits. A den map run stopped by a restart of den now says so.
+
+- A `den run` or `den map` run shows in the apps and Telegram by a title the agent gives it, such as "Download the archive", instead of the start of its command or its model, and each run takes a line of its own in the apps, which no longer hide the runs while the agent's turn goes on.
 
 - With a Claude subscription, a chat whose turn was stopped, by you or by den, while the agent wrote or ran a command goes on with your next message instead of saying it cannot continue.
 
@@ -31,6 +35,8 @@ release notes.
 - A job that sends nothing but changed the memory shows "Memory updated" with what it changed in the apps, without a notification.
 
 - Steps say what a command does, such as "Saving notes" or "Opening BBC article", instead of "Running git" or "Running curl".
+
+- The agent runs on fx 0.0.21: it sees the errors and summaries at the end of long results, follows changes to `AGENTS.md` without a restart, and after a crash a chat keeps the messages you sent.
 
 ## v0.20.0
 

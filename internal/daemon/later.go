@@ -28,6 +28,9 @@ func (d *daemon) serveMap(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
+	if strings.TrimSpace(req.Title) == "" {
+		return api.Errorf(http.StatusBadRequest, "den map needs a title that says what the run does")
+	}
 	if req.Run != "" {
 		d.mu.Lock()
 		granted, ok := d.grants[req.Run]
@@ -82,7 +85,7 @@ func (d *daemon) serveMap(w http.ResponseWriter, r *http.Request) error {
 }
 
 func sameRun(a, b MapRequest) bool {
-	return a.Provider == b.Provider && a.Model == b.Model && a.Effort == b.Effort && a.Workers == b.Workers &&
+	return a.Title == b.Title && a.Provider == b.Provider && a.Model == b.Model && a.Effort == b.Effort && a.Workers == b.Workers &&
 		a.Items == b.Items && a.File == b.File && a.Instructions == b.Instructions
 }
 
@@ -106,7 +109,7 @@ func (d *daemon) mapLater(req MapRequest, what string, answer error) {
 		delete(d.grants, run)
 		d.mu.Unlock()
 	}()
-	d.runStarted(run, &backgroundRun{kind: mapKind, session: req.Session, label: req.Model, total: req.Items})
+	d.runStarted(run, &backgroundRun{kind: mapKind, session: req.Session, label: label(req.Title), total: req.Items})
 
 	d.wg.Add(1)
 	defer d.wg.Done()
@@ -115,20 +118,20 @@ func (d *daemon) mapLater(req MapRequest, what string, answer error) {
 	if d.ctx.Err() != nil {
 		// The questions den holds reports for do not outlive it, so den
 		// tells the session now, for its first turn after den starts.
-		d.tell(req.Session, fmt.Sprintf("[den: %s stopped: den restarted. Run it again with --resume, which keeps the answers it has.]", what), "🗂 "+what+" stopped: den restarted")
+		d.tell(req.Session, fmt.Sprintf("[den: %s stopped: den restarted. Run it again with --resume, which keeps the answers it has.]", what), "🗂 "+label(req.Title)+" stopped: den restarted")
 		return
 	}
 	// The agent gets the run's summary alone: the progress lines only told
 	// the user how far it was.
 	text := fmt.Sprintf("[den: %s ran. Its output is quoted below; the user saw only how far it went. %s]\n%s", what, approve.Done, approve.Quote(summary))
-	user := "🗂 " + what + " ran"
+	user := "🗂 " + label(req.Title) + " ran"
 	if err != nil {
 		text = fmt.Sprintf("[den: %s failed: %v. Its output is quoted below.]\n%s", what, err, approve.Quote(out))
-		user = fmt.Sprintf("🗂 %s failed: %v", what, err)
+		user = fmt.Sprintf("🗂 %s failed: %v", label(req.Title), err)
 	} else if first, _, _ := strings.Cut(summary, "\n"); first != "" {
 		// The summary's first line says how many items it answered; the
 		// progress went to den's message about runs, not to the output.
-		user = "🗂 " + first
+		user = "🗂 " + label(req.Title) + " · " + first
 	}
 	d.report(req.Session, text, user)
 }
