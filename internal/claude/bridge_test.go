@@ -1172,6 +1172,43 @@ func TestRestartResumes(t *testing.T) {
 	}
 }
 
+// den restarted while claude waited for a tool: fx answers the call with
+// its notice, and the user's message goes on.
+func TestRestartWhileToolsRanResumes(t *testing.T) {
+	h := setup(t, "tool")
+
+	_, body := h.ask(true, user("what is alpha?"))
+	first := parse(t, body)
+	if first.finish != "tool_calls" {
+		t.Fatalf("first answer = %+v", first)
+	}
+	kept, err := readConversations(h.c.cfg)
+	if err != nil || len(kept) != 1 {
+		t.Fatalf("kept %+v, %v", kept, err)
+	}
+	fakeTranscript(t, h.c, kept[0].ClaudeID)
+
+	h.c.bridge.mu.Lock()
+	for _, s := range h.c.bridge.sessions {
+		s.stop()
+	}
+	h.c.bridge.sessions, h.c.bridge.closed = nil, nil
+	h.c.bridge.mu.Unlock()
+	h.c.Restore()
+
+	status, body := h.ask(true, user("what is alpha?"), asked(first.calls), result(first.calls[0].ID, "aborted"), user("<turn_aborted>"), user("go on"))
+	if status != 200 {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	log := h.waitLog(`go on`)
+	if !strings.Contains(log, "--resume "+kept[0].ClaudeID) {
+		t.Errorf("want claude resumed from %q:\n%s", kept[0].ClaudeID, log)
+	}
+	if strings.Contains(log, "aborted\"") {
+		t.Errorf("claude got fx's notice of the stopped call:\n%s", log)
+	}
+}
+
 // A conversation whose transcript is gone fails rather than starts over.
 func TestLostTranscriptFails(t *testing.T) {
 	h := setup(t, "text")
