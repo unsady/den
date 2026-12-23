@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -157,6 +158,44 @@ func TestRunStopByUser(t *testing.T) {
 	}
 	if err := d.stopRun(run.ID, "by the user"); err == nil {
 		t.Error("a run that ended stops again")
+	}
+}
+
+// TestMain stands in for den when a test's daemon runs it as the agent:
+// a den map that goes on until it is stopped.
+func TestMain(m *testing.M) {
+	if len(os.Args) > 1 && os.Args[1] == "map" {
+		time.Sleep(30 * time.Second)
+		os.Exit(1)
+	}
+	os.Exit(m.Run())
+}
+
+// A den map run the user stops in an app tells the session that they did,
+// and that its answers are kept.
+func TestMapStopByUser(t *testing.T) {
+	d, _ := runDaemon(t)
+	d.grants = map[string]MapRequest{}
+	seen, stop := d.events.Listen()
+	defer stop()
+	go d.mapLater(MapRequest{Title: "Sort the job ads", Session: "s1", Items: 9, Dir: t.TempDir()}, "den map: 9 items with p/m", nil)
+
+	var id string
+	for id == "" {
+		select {
+		case e := <-seen:
+			if len(e.Runs) > 0 {
+				id = e.Runs[0].ID
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatal("the run does not show")
+		}
+	}
+	if err := d.stopRun(id, "by the user"); err != nil {
+		t.Fatal(err)
+	}
+	if m := told(t, d, 1)[0]; !strings.Contains(m.Text, "was stopped by the user. With --resume") {
+		t.Fatalf("message %q", m.Text)
 	}
 }
 

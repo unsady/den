@@ -109,16 +109,23 @@ func (d *daemon) mapLater(req MapRequest, what string, answer error) {
 		delete(d.grants, run)
 		d.mu.Unlock()
 	}()
-	d.runStarted(run, &backgroundRun{kind: mapKind, session: req.Session, label: label(req.Title), total: req.Items})
+	ctx, cancel := context.WithCancel(d.ctx)
+	defer cancel()
+	shown := &backgroundRun{kind: mapKind, session: req.Session, label: label(req.Title), total: req.Items, cancel: cancel}
+	d.runStarted(run, shown)
 
 	d.wg.Add(1)
 	defer d.wg.Done()
-	out, summary, err := d.agentCommand(d.ctx, req.Dir, append([]string{"map", "--run", run}, req.Args...)...)
+	out, summary, err := d.agentCommand(ctx, req.Dir, append([]string{"map", "--run", run}, req.Args...)...)
 	d.runEnded(run)
 	if d.ctx.Err() != nil {
 		// The questions den holds reports for do not outlive it, so den
 		// tells the session now, for its first turn after den starts.
 		d.tell(req.Session, fmt.Sprintf("[den: %s stopped: den restarted. Run it again with --resume, which keeps the answers it has.]", what), "🗂 "+label(req.Title)+" stopped: den restarted")
+		return
+	}
+	if err != nil && shown.stopped != "" {
+		d.report(req.Session, fmt.Sprintf("[den: %s was stopped %s. With --resume, a new run keeps the answers it has.]", what, shown.stopped), "🗂 "+label(req.Title)+" was stopped")
 		return
 	}
 	// The agent gets the run's summary alone: the progress lines only told

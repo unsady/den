@@ -50,7 +50,7 @@ release notes.
 
 ### Added
 
-- The apps stop a `den run` with the button on its line, and the agent hears that you did.
+- The apps stop a `den run` or `den map` run with the button on its line, and the agent hears that you did. A stopped `den map` keeps the answers it has.
 
 ### Fixed
 

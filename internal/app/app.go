@@ -86,7 +86,7 @@ type Asker interface {
 // as api.Status gives one.
 type Drop func(ctx context.Context, id string) error
 
-// StopRun stops the den run id. Its error carries the HTTP status that
+// StopRun stops the den map or den run run id. Its error carries the HTTP status that
 // suits it, as api.Status gives one.
 type StopRun func(id string) error
 

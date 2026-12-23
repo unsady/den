@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -100,33 +99,28 @@ func (d *daemon) serveRun(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	log := home(cmd.Env) + "/.cache/den/runs/" + id + ".log"
-	var stopped atomic.Value
-	run := &backgroundRun{kind: runKind, session: req.Session, label: label(req.Title), stop: func(who string) {
-		stopped.CompareAndSwap(nil, who)
-		cancel()
-	}}
+	run := &backgroundRun{kind: runKind, session: req.Session, label: label(req.Title), cancel: cancel}
 	d.runStarted(id, run)
 	d.wg.Go(func() {
 		defer cancel()
 		err := cmd.Wait()
 		d.runEnded(id)
-		who, _ := stopped.Load().(string)
-		d.runDone(id, run, log, err, ctx.Err(), who)
+		d.runDone(id, run, log, err, ctx.Err())
 	})
 	return api.JSON(w, http.StatusAccepted, RunReply{ID: id, Log: log})
 }
 
 // runDone tells the run's session how its command ended, with the end of
-// its output. stopped says who stopped it, "" for no one.
-func (d *daemon) runDone(id string, run *backgroundRun, log string, err, ended error, stopped string) {
+// its output.
+func (d *daemon) runDone(id string, run *backgroundRun, log string, err, ended error) {
 	took := time.Since(run.started).Round(time.Second)
 	var how string
 	var exit *exec.ExitError
 	switch {
 	case d.ctx.Err() != nil:
 		how = "was stopped when den restarted, after " + took.String()
-	case stopped != "":
-		how = "was stopped " + stopped + ", after " + took.String()
+	case run.stopped != "":
+		how = "was stopped " + run.stopped + ", after " + took.String()
 	case errors.Is(ended, context.DeadlineExceeded):
 		how = "was stopped after " + runLimit.String() + ", the most a den run may take"
 	case errors.As(err, &exit):
@@ -162,19 +156,6 @@ func (d *daemon) serveRunStop(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	return api.JSON(w, http.StatusOK, map[string]bool{"stopped": true})
-}
-
-// stopRun stops the den run id. who is what its session hears after "was
-// stopped", such as "by the user".
-func (d *daemon) stopRun(id, who string) error {
-	d.mu.Lock()
-	run, ok := d.runs[id]
-	d.mu.Unlock()
-	if !ok || run.kind != runKind {
-		return api.Errorf(http.StatusNotFound, "no den run %s goes on", id)
-	}
-	run.stop(who)
-	return nil
 }
 
 // serveRuns lists the den runs that go on, the oldest first.

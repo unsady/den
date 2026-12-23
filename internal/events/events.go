@@ -137,7 +137,7 @@ type Event struct {
 
 // Progress is how far a run in den's background is.
 type Progress struct {
-	// ID names a den run, which the user can stop by it.
+	// ID names the run, for the user to stop it by.
 	ID string `json:"id,omitempty"`
 	// Kind is the command, den map or den run, and Label its title.
 	Kind    string    `json:"kind"`

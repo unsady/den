@@ -111,11 +111,11 @@ func TestRunLineLeavesWhenTheRunEnds(t *testing.T) {
 func TestSessionRuns(t *testing.T) {
 	now := time.Date(2026, 12, 21, 14, 5, 0, 0, time.Local)
 	runs := sessionRuns(map[string]*backgroundRun{
-		"b": {kind: runKind, session: "s1", label: "Fetch the reviews", started: now.Add(time.Minute)},
-		"a": {kind: mapKind, session: "s1", label: "Sort the job ads", started: now, done: 3, total: 9},
+		"b": {id: "b", kind: runKind, session: "s1", label: "Fetch the reviews", started: now.Add(time.Minute)},
+		"a": {id: "a", kind: mapKind, session: "s1", label: "Sort the job ads", started: now, done: 3, total: 9},
 	})
 	want := []events.Progress{
-		{Kind: mapKind, Label: "Sort the job ads", Started: now, Done: 3, Total: 9},
+		{ID: "a", Kind: mapKind, Label: "Sort the job ads", Started: now, Done: 3, Total: 9},
 		{ID: "b", Kind: runKind, Label: "Fetch the reviews", Started: now.Add(time.Minute)},
 	}
 	if !slices.Equal(runs["s1"], want) {
