@@ -121,14 +121,18 @@ type Image struct {
 	Data     []byte
 }
 
-// Refusal is the stop reason of a turn that failed before it did anything:
-// its text says why, and fx leaves the turn out of the session.
+// Refusal is the stop reason of a turn that failed before it did anything,
+// which fx leaves out of the session.
 const Refusal = "refusal"
 
 // Result is how a prompt ended.
 type Result struct {
 	// StopReason is such as "end_turn", "cancelled", or Refusal.
 	StopReason string
+	// Failed says that the turn ended on an error, which its text gives:
+	// a Refusal, or an "end_turn" fx marks, whose turn did something and
+	// stays in the session.
+	Failed bool
 	// Text is the agent_message_chunk text of the turn, joined.
 	Text         string
 	InputTokens  int
@@ -508,6 +512,11 @@ func parseResult(raw json.RawMessage) (Result, error) {
 			InputTokens  int `json:"inputTokens"`
 			OutputTokens int `json:"outputTokens"`
 		} `json:"usage"`
+		Meta struct {
+			Fx struct {
+				Failed bool `json:"failed"`
+			} `json:"fx"`
+		} `json:"_meta"`
 	}
 	err := json.Unmarshal(raw, &out)
 	if err != nil {
@@ -515,6 +524,7 @@ func parseResult(raw json.RawMessage) (Result, error) {
 	}
 	return Result{
 		StopReason:   out.StopReason,
+		Failed:       out.StopReason == Refusal || out.Meta.Fx.Failed,
 		InputTokens:  out.Usage.InputTokens,
 		OutputTokens: out.Usage.OutputTokens,
 	}, nil

@@ -5,6 +5,7 @@ package acp
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -165,9 +166,10 @@ func TestRealFXChosenID(t *testing.T) {
 	}
 }
 
-// TestRealFXRefusal has a model refuse a turn's first request: den must read
-// how fx ends that turn as a failure, not as a reply. It needs no login.
-func TestRealFXRefusal(t *testing.T) {
+// TestRealFXFailedTurn has a model refuse a turn's first request, and then
+// one after a step: den must read how fx ends both turns as a failure, not as
+// a reply. It needs no login.
+func TestRealFXFailedTurn(t *testing.T) {
 	bin := os.Getenv("FX")
 	if bin == "" {
 		bin = "fx"
@@ -177,9 +179,16 @@ func TestRealFXRefusal(t *testing.T) {
 		t.Skipf("no fx: %v", err)
 	}
 
+	step := false
 	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method == http.MethodGet {
 			w.Write([]byte(`{"object":"list","data":[{"id":"echo","object":"model"}]}`))
+			return
+		}
+		if step {
+			step = false
+			w.Header().Set("Content-Type", "text/event-stream")
+			fmt.Fprint(w, `data: {"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"c1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"note.md\"}"}}]},"finish_reason":"tool_calls"}]}`+"\n\ndata: [DONE]\n\n")
 			return
 		}
 		http.Error(w, "the model is out", http.StatusConflict)
@@ -218,7 +227,18 @@ func TestRealFXRefusal(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if res.StopReason != Refusal || !strings.Contains(res.Text, "the model is out") {
-		t.Errorf("stop=%q text=%q", res.StopReason, res.Text)
+	if res.StopReason != Refusal || !res.Failed || !strings.Contains(res.Text, "the model is out") {
+		t.Errorf("first request: %+v", res)
+	}
+
+	os.WriteFile(filepath.Join(home, "note.md"), []byte("a note"), 0o644)
+	step = true
+	stepped := false
+	res, err = c.Prompt(ctx, id, Prompt{Text: "Read the note"}, func(ev Event) { stepped = stepped || ev.Kind == KindToolCall })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stepped || !res.Failed || !strings.Contains(res.Text, "the model is out") {
+		t.Errorf("after a step: stepped=%t %+v", stepped, res)
 	}
 }

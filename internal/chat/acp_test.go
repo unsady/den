@@ -97,7 +97,7 @@ func fakeACP(args []string) {
 				return true
 			}
 		}
-		reply, stop := "", "end_turn"
+		reply, stop, failed := "", "end_turn", false
 		switch {
 		case strings.HasPrefix(first, "slow"):
 			if !wait(time.Second) {
@@ -139,7 +139,9 @@ func fakeACP(args []string) {
 			return
 		case strings.HasPrefix(first, "broken"):
 			tool("Reading", "path", "a.txt")
-			reply, stop = "the provider is down", acp.Refusal
+			reply, failed = "the provider is down", true
+		case strings.HasPrefix(first, "cut"):
+			reply, failed = "The first half\nthe provider is down", true
 		case strings.HasPrefix(first, "essay"):
 			// A long reply, written in two parts with a pause between.
 			update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": strings.Repeat("a", 250)}})
@@ -210,6 +212,9 @@ func fakeACP(args []string) {
 		// A request the provider refused used no tokens.
 		if stop != acp.Refusal {
 			result["usage"] = map[string]any{"inputTokens": 100, "outputTokens": 7}
+		}
+		if failed {
+			result["_meta"] = map[string]any{"fx": map[string]any{"failed": true}}
 		}
 		answer(id, result)
 		for _, s := range held {
