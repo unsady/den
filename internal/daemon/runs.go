@@ -94,7 +94,7 @@ func (d *daemon) showRuns() {
 	defer t.Stop()
 
 	var id int64
-	shown := map[string]string{}
+	shown := map[string][]events.Progress{}
 	for {
 		d.mu.Lock()
 		// Copies, since the runs' progress changes under d.mu.
@@ -110,18 +110,18 @@ func (d *daemon) showRuns() {
 		d.mu.Unlock()
 
 		if changed || left == 0 {
-			lines := sessionRuns(runs)
+			now := sessionRuns(runs)
 			for session := range shown {
-				if _, ok := lines[session]; !ok {
+				if _, ok := now[session]; !ok {
 					d.events.Publish(events.Event{Type: events.Run, Session: session})
 				}
 			}
-			for session, text := range lines {
-				if shown[session] != text {
-					d.events.Publish(events.Event{Type: events.Run, Session: session, Text: text})
+			for session, list := range now {
+				if !slices.Equal(shown[session], list) {
+					d.events.Publish(events.Event{Type: events.Run, Session: session, Runs: list})
 				}
 			}
-			shown = lines
+			shown = now
 			id = d.showRunsIn(id, runs)
 		}
 		if left == 0 {
@@ -174,20 +174,19 @@ func (d *daemon) showRunsIn(id int64, runs map[string]*backgroundRun) int64 {
 	return id
 }
 
-// sessionRuns gives each session that started runs its text for the app,
-// a line for each run, the oldest first.
-func sessionRuns(runs map[string]*backgroundRun) map[string]string {
-	lines := map[string]string{}
+// sessionRuns gives each session that started runs what the app shows of
+// them, the oldest first.
+func sessionRuns(runs map[string]*backgroundRun) map[string][]events.Progress {
+	bySession := map[string][]events.Progress{}
 	for _, r := range sorted(runs) {
 		if r.session == "" {
 			continue
 		}
-		if lines[r.session] != "" {
-			lines[r.session] += "\n"
-		}
-		lines[r.session] += r.kind + " · " + r.line()
+		bySession[r.session] = append(bySession[r.session], events.Progress{
+			Kind: r.kind, Label: r.label, Started: r.started, Done: r.done, Failed: r.failed, Total: r.total,
+		})
 	}
-	return lines
+	return bySession
 }
 
 // runsText lists the runs, the oldest first.

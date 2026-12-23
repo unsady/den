@@ -450,8 +450,8 @@ func TestServer(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	hub.Publish(events.Event{Type: events.Run, Session: "s1", Text: "flash · 3 of 9"})
-	waitSetup(`"runs":{"s1":"flash · 3 of 9"}`, true)
+	hub.Publish(events.Event{Type: events.Run, Session: "s1", Runs: []events.Progress{{Kind: "den map", Label: "Sort", Done: 3, Total: 9}}})
+	waitSetup(`"runs":{"s1":[{"kind":"den map","label":"Sort"`, true)
 	hub.Publish(events.Event{Type: events.Run, Session: "s1"})
 	waitSetup(`"runs":{}`, true)
 

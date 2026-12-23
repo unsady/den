@@ -97,7 +97,7 @@ type Server struct {
 	results []events.Event
 	// runs are the lines of the den map runs going on, by the session that
 	// started them.
-	runs map[string]string
+	runs map[string][]events.Progress
 	// dictations are the ones the apps are streaming, by id.
 	dictations map[string]*dictation
 }
@@ -106,7 +106,7 @@ type Server struct {
 const keptResults = 50
 
 func New(cfg config.Config, chat Chat, ask Asker, drop Drop, hub *events.Hub) *Server {
-	return &Server{cfg: cfg, chat: chat, ask: ask, drop: drop, events: hub, runs: map[string]string{}, dictations: map[string]*dictation{}}
+	return &Server{cfg: cfg, chat: chat, ask: ask, drop: drop, events: hub, runs: map[string][]events.Progress{}, dictations: map[string]*dictation{}}
 }
 
 // Serve listens on addr until ctx ends.
@@ -150,10 +150,10 @@ func (s *Server) keep(ctx context.Context) {
 			}
 			s.mu.Lock()
 			switch {
-			case e.Type == events.Run && e.Text == "":
+			case e.Type == events.Run && len(e.Runs) == 0:
 				delete(s.runs, e.Session)
 			case e.Type == events.Run:
-				s.runs[e.Session] = e.Text
+				s.runs[e.Session] = e.Runs
 			case e.Type == events.Result || e.Type == events.Notice:
 				s.results = append(s.results, e)
 				if len(s.results) > keptResults {
@@ -343,8 +343,8 @@ func (s *Server) setup(w http.ResponseWriter, r *http.Request) error {
 	s.mu.Unlock()
 	return api.JSON(w, http.StatusOK, struct {
 		chat.Setup
-		// Runs are the lines of the den map runs going on, by session.
-		Runs map[string]string `json:"runs"`
+		// Runs are the runs going on in den's background, by session.
+		Runs map[string][]events.Progress `json:"runs"`
 		// Voice is whether den turns speech into text, for the apps'
 		// dictation.
 		Voice bool `json:"voice"`
