@@ -189,12 +189,15 @@ func fake(scenario string) {
 	for line := range turns {
 		if bytes.Contains(line, []byte(`"content":"/compact"`)) {
 			out(map[string]any{"type": "system", "subtype": "status", "status": "compacting"})
+			if scenario == "compact-hangs" {
+				continue
+			}
 			out(map[string]any{"type": "system", "subtype": "compact_boundary"})
 			result(scenario == "compact-fails", "")
 			continue
 		}
 		switch scenario {
-		case "text", "compact-fails":
+		case "text", "compact-fails", "compact-hangs":
 			start()
 			if bytes.Contains(line, []byte("slowly")) {
 				// The reply stays unfinished until den ends claude.
@@ -1437,6 +1440,32 @@ func TestCompactFailure(t *testing.T) {
 		}
 		if err := h.c.Compact(t.Context(), "conv"); err == nil {
 			t.Fatalf("closed %v: want the failure", closed)
+		}
+		h.say(user("hi"), assistant("Hello"), user("again"))
+	}
+}
+
+// A compaction that hangs ends with its context, and the conversation goes
+// on.
+func TestCompactStops(t *testing.T) {
+	for _, closed := range []bool{false, true} {
+		h := setup(t, "compact-hangs")
+		if closed {
+			h.c.bridge.idle = 50 * time.Millisecond
+		}
+
+		h.say(user("hi"))
+		if closed {
+			h.closeIdle()
+		}
+		ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+		err := h.c.Compact(ctx, "conv")
+		cancel()
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("closed %v: err = %v", closed, err)
+		}
+		if s, c := h.counts(); s != 0 || c != 1 {
+			t.Errorf("closed %v: %d live and %d closed, want the process closed", closed, s, c)
 		}
 		h.say(user("hi"), assistant("Hello"), user("again"))
 	}
