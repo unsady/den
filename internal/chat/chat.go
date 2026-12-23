@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/unsady/den/internal/approve"
@@ -86,9 +87,8 @@ type Daemon interface {
 	Forget(id string) (approve.Rule, bool)
 	Actions(since time.Time) []approve.Action
 	// CompactClaude has Claude compact the conversation of a session on
-	// Claude, which fx does not compact: at once, or before its next turn,
-	// which scheduled says.
-	CompactClaude(session string) (scheduled bool, err error)
+	// Claude, which fx does not compact.
+	CompactClaude(ctx context.Context, session string) error
 }
 
 func help() string {
@@ -168,6 +168,9 @@ type Chat struct {
 	// steps holds the latest step of each session's running turn, empty
 	// until its first, so a client that reconnects reads what runs.
 	steps map[string]string
+	// began says of each session's running turn whether it took a step or
+	// showed the start of its reply.
+	began map[string]*atomic.Bool
 	// busy counts the turns that run in each session, the chat's, a job's
 	// or a /bg task's, and compacting, whose messages wait until they end.
 	busy map[string]int
@@ -333,6 +336,7 @@ func New(cfg config.Config, den Daemon, usage *usage.Store, st *store.Store) *Ch
 		titled:     map[string]bool{},
 		remembered: map[string][]remembered{},
 		steps:      map[string]string{},
+		began:      map[string]*atomic.Bool{},
 		Events:     &events.Hub{Dir: filepath.Join(cfg.State, "journal")},
 	}
 	c.agent.OnDropped = c.undelivered

@@ -790,7 +790,9 @@ func (d *daemon) Forget(id string) (approve.Rule, bool) { return d.ask.Forget(id
 
 func (d *daemon) Actions(since time.Time) []approve.Action { return d.ask.Actions(since) }
 
-func (d *daemon) CompactClaude(session string) (bool, error) { return d.models.CompactClaude(session) }
+func (d *daemon) CompactClaude(ctx context.Context, session string) error {
+	return d.models.CompactClaude(ctx, session)
+}
 
 // deliver sends a run's reply, or its failure, to the user. quiet says the
 // run's agent had nothing to send, and note what it changed in its memory.

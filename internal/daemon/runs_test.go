@@ -92,25 +92,28 @@ func TestRunLineLeavesWhenTheRunEnds(t *testing.T) {
 	}
 
 	d.runStarted("r1", &backgroundRun{kind: mapKind, session: "chat", label: "flash", total: 3})
-	if e := next(); e.Type != events.Run || e.Session != "chat" || e.Text == "" {
+	if e := next(); e.Type != events.Run || e.Session != "chat" || len(e.Runs) != 1 {
 		t.Fatalf("start: %+v", e)
 	}
 
 	d.runEnded("r1")
-	if e := next(); e.Type != events.Run || e.Session != "chat" || e.Text != "" {
+	if e := next(); e.Type != events.Run || e.Session != "chat" || len(e.Runs) != 0 {
 		t.Fatalf("end: %+v", e)
 	}
 }
 
-// A session's runs each take a line of their own, the oldest first.
-func TestSessionRunsLines(t *testing.T) {
+// A session's runs go to the app one by one, the oldest first.
+func TestSessionRuns(t *testing.T) {
 	now := time.Date(2026, 12, 21, 14, 5, 0, 0, time.Local)
-	lines := sessionRuns(map[string]*backgroundRun{
+	runs := sessionRuns(map[string]*backgroundRun{
 		"b": {kind: runKind, session: "s1", label: "Fetch the reviews", started: now.Add(time.Minute)},
 		"a": {kind: mapKind, session: "s1", label: "Sort the job ads", started: now, done: 3, total: 9},
 	})
-	want := "den map · Sort the job ads · 3 of 9\nden run · Fetch the reviews · since 14:06"
-	if lines["s1"] != want {
-		t.Errorf("lines %q, want %q", lines["s1"], want)
+	want := []events.Progress{
+		{Kind: mapKind, Label: "Sort the job ads", Started: now, Done: 3, Total: 9},
+		{Kind: runKind, Label: "Fetch the reviews", Started: now.Add(time.Minute)},
+	}
+	if !slices.Equal(runs["s1"], want) {
+		t.Errorf("runs %+v, want %+v", runs["s1"], want)
 	}
 }

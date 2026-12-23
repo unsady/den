@@ -8,6 +8,10 @@ release notes.
 
 ### Changed
 
+- Stopping a new chat before the agent did anything takes the message back in the apps: the chat goes, and its text and files return to the input. The trash button by the first message in the desktop app is gone.
+
+- The apps show how far a `den map` run is beside its title, however long the title, and the iPhone app draws a bar under it.
+
 - When the memory outgrows its limit, the nightly tidy picks the lines to drop itself instead of asking you, and quotes them in its report, so you can ask for one back. It trims a section only once it is an eighth over its limit, such as past 450 words for User, and brings it back to 400.
 
 - With a Claude subscription, `opus` and `sonnet` are now Claude Opus 5.6 and Sonnet 5.6, and den suggests Sonnet 5.6 for an Anthropic API key.
@@ -30,7 +34,7 @@ release notes.
 
 - With a Claude subscription, a reply you stop and a first message while den fetches a new Claude Code no longer start Claude over with a retelling of the chat: it goes on from where it was, and knows you stopped it.
 
-- With a Claude subscription, a chat stays one Claude conversation: switching models, a pause, a restart of den or a failed turn go on from where it was, never from a retelling. /compact and the compact button have Claude compact the chat itself. A chat Claude can no longer continue says so and asks for a new one.
+- With a Claude subscription, a chat stays one Claude conversation: switching models, a pause, a restart of den or a failed turn go on from where it was, never from a retelling. /compact and the compact button have Claude compact the chat itself. It compacts at once, also after a pause, rather than before your next message. A chat Claude can no longer continue says so and asks for a new one.
 
 - With a Claude subscription, a message sent while den fetches a new Claude Code waits for the download instead of failing on a slow network.
 

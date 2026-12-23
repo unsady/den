@@ -460,7 +460,8 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 	if req.Session != "" {
-		return api.JSON(w, http.StatusOK, map[string]bool{"stopped": s.chat.StopSession(r.Context(), req.Session)})
+		stopped, untouched := s.chat.Interrupt(r.Context(), req.Session)
+		return api.JSON(w, http.StatusOK, map[string]bool{"stopped": stopped, "untouched": untouched})
 	}
 	return api.JSON(w, http.StatusOK, map[string]bool{"stopped": s.chat.Stop(r.Context())})
 }

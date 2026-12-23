@@ -116,6 +116,33 @@ func (c *Chat) StopSession(ctx context.Context, session string) bool {
 	return stop != nil
 }
 
+// Interrupt is StopSession for the app's Stop. It says too whether session
+// is untouched: it holds the user's one message and nothing of the agent's,
+// so the app may take the message back and delete the session. One that
+// Telegram's chat is in is never so: its message is Telegram's to keep.
+func (c *Chat) Interrupt(ctx context.Context, session string) (stopped, untouched bool) {
+	c.mu.Lock()
+	began := c.began[session]
+	c.mu.Unlock()
+	stopped = c.StopSession(ctx, session)
+	if !stopped || began == nil || began.Load() || c.ToTelegram(session) {
+		return stopped, false
+	}
+
+	// The turn may still take a step or reply while it stops.
+	settle, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	if err := c.Settle(settle, session); err != nil || began.Load() {
+		return true, false
+	}
+	said, err := events.Journal(c.Events.Dir, session)
+	if err != nil {
+		log.Printf("chat: journal of %s: %v", session, err)
+		return true, false
+	}
+	return true, len(said) == 1 && said[0].Type == events.Message
+}
+
 // Settle waits until the turn StopSession stopped in session has ended and
 // let the session go, or until ctx ends. A turn leaves the running ones
 // before it sends its reply, and holds the session until it has sent it, so

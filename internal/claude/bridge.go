@@ -107,9 +107,6 @@ type closedSession struct {
 	// that ran then.
 	interrupted bool
 	stopped     []string
-	// compact says that claude compacts the conversation before its next
-	// turn.
-	compact bool
 	// why is the reason the process was closed.
 	why string
 	// exited is closed when the process has ended.
@@ -193,9 +190,7 @@ type session struct {
 	// results hold each tool call's answer: for the MCP call that waits
 	// for it, or for the one that has not come yet.
 	results map[string]chan toolResult
-	// compact says that claude compacts the conversation before its next
-	// turn, and before and beforeEcho are what claude had before the turn.
-	compact    bool
+	// before and beforeEcho are what claude had before the turn.
 	before     []string
 	beforeEcho string
 	// userTurn says that the turn s is claimed for is a user turn, which
@@ -494,7 +489,7 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte) {
 		var err error
 		s, err = c.start(token, req, prompt, conv, owner, key, resume)
 		if err == nil && closed != nil {
-			s.compact, s.before, s.beforeEcho = closed.compact, closed.seen, closed.echo
+			s.before, s.beforeEcho = closed.seen, closed.echo
 		}
 		if err == nil {
 			s.userTurn = true
@@ -520,19 +515,6 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte) {
 		s.mu.Unlock()
 	}
 	if !t.empty() {
-		// A compaction the user asked for comes before the turn; one that
-		// fails leaves claude where it was.
-		if err := c.compactDue(s); err != nil {
-			log.Printf("claude: compacting: %v", err)
-			s.mu.Lock()
-			s.seen, s.echo = s.before, s.beforeEcho
-			s.free()
-			s.mu.Unlock()
-			c.save(s)
-			c.rest(s)
-			http.Error(w, "Claude could not compact the conversation: "+err.Error(), http.StatusBadGateway)
-			return
-		}
 		if err := s.send(userTurn(t)); err != nil {
 			// claude did not get the turn: its conversation resumes
 			// from before it.
@@ -829,7 +811,7 @@ func (c *Claude) retire(s *session, why string) {
 	}
 	s.mu.Lock()
 	s.busy = true
-	cs := &closedSession{conv: s.conv, owner: s.owner, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, interrupted: s.interrupted, stopped: s.stopped, compact: s.compact, why: why, exited: s.exited}
+	cs := &closedSession{conv: s.conv, owner: s.owner, model: s.model, claudeID: s.claudeID, seen: s.seen, echo: s.echo, interrupted: s.interrupted, stopped: s.stopped, why: why, exited: s.exited}
 	s.mu.Unlock()
 	if why == "limit" {
 		cs.why = "idle"
@@ -1086,7 +1068,7 @@ func (c *Claude) start(token string, req request, system, conv, owner, key, resu
 		return nil, err
 	}
 	s := &session{
-		id: id, conv: conv, owner: owner, key: key, model: req.Model, tools: req.Tools,
+		id: id, conv: conv, owner: owner, key: key, model: req.Model, tools: req.Tools, claudeID: resume,
 		cmd: cmd, dir: dir, stdin: stdin,
 		events:  make(chan event, 256),
 		done:    make(chan struct{}),

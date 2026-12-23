@@ -61,6 +61,10 @@ func (f *fakeChat) StopSession(_ context.Context, session string) bool {
 	return false
 }
 
+func (f *fakeChat) Interrupt(ctx context.Context, session string) (bool, bool) {
+	return f.StopSession(ctx, session), false
+}
+
 func (f *fakeChat) Settle(context.Context, string) error { return nil }
 
 func (f *fakeChat) Retry(_ context.Context, session string) error {
@@ -450,8 +454,8 @@ func TestServer(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}
-	hub.Publish(events.Event{Type: events.Run, Session: "s1", Text: "flash · 3 of 9"})
-	waitSetup(`"runs":{"s1":"flash · 3 of 9"}`, true)
+	hub.Publish(events.Event{Type: events.Run, Session: "s1", Runs: []events.Progress{{Kind: "den map", Label: "Sort", Done: 3, Total: 9}}})
+	waitSetup(`"runs":{"s1":[{"kind":"den map","label":"Sort"`, true)
 	hub.Publish(events.Event{Type: events.Run, Session: "s1"})
 	waitSetup(`"runs":{}`, true)
 

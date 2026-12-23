@@ -45,9 +45,8 @@ const (
 	// Notice is a report of den's own, such as a den map run's result, in
 	// the session that started it, or in none.
 	Notice = "notice"
-	// Run is how far the den map runs a session started go in den's
-	// background, such as "deepseek-v4.1-flash · 38 of 54"; empty once none
-	// is left.
+	// Run carries the den map and den run runs a session started that go
+	// in den's background, in Runs; none once none is left.
 	Run = "run"
 	// Ask is a question den asks before an action, and Answered says it no
 	// longer waits.
@@ -126,12 +125,26 @@ type Event struct {
 	Files []Attachment `json:"files,omitempty"`
 	// Memory says a reply's or a result's turn changed the agent's memory.
 	Memory *Memory `json:"memory,omitempty"`
+	// Runs are the session's runs on a Run event, the oldest first.
+	Runs []Progress `json:"runs,omitempty"`
 	// Context is a session's size in tokens, on Context and Compacted, and
 	// Before its size before den compacted it. A Context event that ends
 	// compacting without Failed but with Text is fx's refusal, such as when
 	// there is nothing to compact, until the session's next turn.
 	Context int `json:"context,omitempty"`
 	Before  int `json:"before,omitempty"`
+}
+
+// Progress is how far a run in den's background is.
+type Progress struct {
+	// Kind is the command, den map or den run, and Label its title.
+	Kind    string    `json:"kind"`
+	Label   string    `json:"label"`
+	Started time.Time `json:"started"`
+	// Done, Failed and Total count a den map run's items.
+	Done   int `json:"done,omitempty"`
+	Failed int `json:"failed,omitempty"`
+	Total  int `json:"total,omitempty"`
 }
 
 // Memory is what a turn changed in the agent's memory: the lines the agent
