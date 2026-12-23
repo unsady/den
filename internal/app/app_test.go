@@ -61,6 +61,8 @@ func (f *fakeChat) StopSession(_ context.Context, session string) bool {
 	return false
 }
 
+func (f *fakeChat) OneMessage(session string) bool { return session == "untouched" }
+
 func (f *fakeChat) Interrupt(ctx context.Context, session string) (bool, bool) {
 	return f.StopSession(ctx, session), false
 }
@@ -419,6 +421,9 @@ func TestServer(t *testing.T) {
 		t.Fatalf("search: %s", body)
 	}
 
+	if status, _ := call("DELETE", "/sessions/s1?untouched", token, ""); status != http.StatusConflict || len(dropped) != 0 {
+		t.Fatalf("delete of a session with more: %d %v", status, dropped)
+	}
 	if status, _ := call("DELETE", "/sessions/s1", token, ""); status != http.StatusOK || strings.Join(dropped, "|") != "s1" {
 		t.Fatalf("delete: %d %v", status, dropped)
 	}

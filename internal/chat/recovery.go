@@ -135,12 +135,18 @@ func (c *Chat) Interrupt(ctx context.Context, session string) (stopped, untouche
 	if err := c.Settle(settle, session); err != nil || began.Load() {
 		return true, false
 	}
+	return true, c.OneMessage(session)
+}
+
+// OneMessage says whether session holds the user's one message and nothing
+// else.
+func (c *Chat) OneMessage(session string) bool {
 	said, err := events.Journal(c.Events.Dir, session)
 	if err != nil {
 		log.Printf("chat: journal of %s: %v", session, err)
-		return true, false
+		return false
 	}
-	return true, len(said) == 1 && said[0].Type == events.Message
+	return len(said) == 1 && said[0].Type == events.Message
 }
 
 // Settle waits until the turn StopSession stopped in session has ended and

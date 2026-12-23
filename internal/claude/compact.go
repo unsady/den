@@ -19,7 +19,7 @@ var errWorking = errors.New("Claude still works in this session")
 // Compact has claude compact the conversation of den session id, as its own
 // /compact does: in its idle process, or in one that resumes it for that
 // alone. claude keeps the summary in its transcript; fx keeps the whole
-// session.
+// session. When ctx ends, claude is told to give it up and its process closes.
 func (c *Claude) Compact(ctx context.Context, id string) error {
 	c.bridge.mu.Lock()
 	if c.bridge.closing {
@@ -39,7 +39,14 @@ func (c *Claude) Compact(ctx context.Context, id string) error {
 		return err
 	}
 	if s != nil {
-		err := c.compact(s)
+		err := c.compact(ctx, s)
+		if ctx.Err() != nil {
+			c.bridge.mu.Lock()
+			c.retire(s, "stopped compacting")
+			c.bridge.mu.Unlock()
+			return err
+		}
+
 		s.mu.Lock()
 		s.free()
 		s.mu.Unlock()
@@ -52,7 +59,7 @@ func (c *Claude) Compact(ctx context.Context, id string) error {
 	if err != nil {
 		return err
 	}
-	err = c.compact(s)
+	err = c.compact(ctx, s)
 	// The next turn needs a process with its own tools and system prompt.
 	c.bridge.mu.Lock()
 	c.retire(s, "compacted")
@@ -110,19 +117,26 @@ func (c *Claude) wake(ctx context.Context, conv string) (*session, error) {
 	cs := c.bridge.closed[i]
 	c.bridge.closed = slices.Delete(c.bridge.closed, i, i+1)
 	c.bridge.mu.Unlock()
+	putBack := func() {
+		c.bridge.mu.Lock()
+		c.bridge.closed = append(c.bridge.closed, cs)
+		c.bridge.mu.Unlock()
+	}
 
 	// Two processes must not write the same transcript.
 	select {
 	case <-cs.exited:
 	case <-time.After(10 * time.Second):
+	case <-ctx.Done():
+		putBack()
+		return nil, ctx.Err()
 	}
 	s, err := c.start(token, request{Model: cs.model}, "", conv, cs.owner, "", cs.claudeID)
 	if err != nil {
-		c.bridge.mu.Lock()
-		c.bridge.closed = append(c.bridge.closed, cs)
-		c.bridge.mu.Unlock()
+		putBack()
 		return nil, err
 	}
+
 	s.mu.Lock()
 	s.seen, s.echo, s.interrupted, s.stopped = cs.seen, cs.echo, cs.interrupted, cs.stopped
 	// A process that ends on its own leaves the conversation as it was.
@@ -131,21 +145,28 @@ func (c *Claude) wake(ctx context.Context, conv string) (*session, error) {
 	return s, nil
 }
 
-// compact has claude compact s's conversation and waits for it. The caller
-// holds s busy.
-func (c *Claude) compact(s *session) error {
+// compact has claude compact s's conversation and waits for it, until
+// ctx ends. The caller holds s busy.
+func (c *Claude) compact(ctx context.Context, s *session) error {
 	log.Printf("claude: compacting the conversation of %s", s.conv)
 	if err := s.send(userTurn(turn{text: "/compact"})); err != nil {
 		return fmt.Errorf("claude stopped: %s", s.exit)
 	}
-	for ev := range s.events {
-		if ev.Type != "result" {
-			continue
+	for {
+		select {
+		case <-ctx.Done():
+			s.interrupt()
+			return ctx.Err()
+		case ev, ok := <-s.events:
+			switch {
+			case !ok:
+				return fmt.Errorf("claude stopped: %s", s.exit)
+			case ev.Type != "result":
+			case ev.IsError:
+				return errors.New(clip(ev.Result))
+			default:
+				return nil
+			}
 		}
-		if ev.IsError {
-			return errors.New(clip(ev.Result))
-		}
-		return nil
 	}
-	return fmt.Errorf("claude stopped: %s", s.exit)
 }
