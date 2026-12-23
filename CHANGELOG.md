@@ -64,6 +64,8 @@ release notes.
 
 - The message about background runs leaves Telegram when den restarts. It used to stay there for good.
 
+- Deleting a chat on another model removes what its Claude subagents kept of it too.
+
 ## v0.20.0
 
 ### Changed

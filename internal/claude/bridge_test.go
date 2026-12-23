@@ -252,6 +252,8 @@ type harness struct {
 	session string
 	from    int
 	model   string
+	// owner is the den session the requests name, if any.
+	owner string
 }
 
 func setup(t *testing.T, scenario string) *harness {
@@ -327,7 +329,12 @@ func (h *harness) askAt(effort string, stream bool, messages ...map[string]any) 
 		req["from"] = h.from
 	}
 	body, _ := json.Marshal(req)
-	resp, err := http.Post(h.srv.URL+"/claude/chat/completions", "application/json", bytes.NewReader(body))
+	post, err := http.NewRequest(http.MethodPost, h.srv.URL+"/claude/chat/completions", bytes.NewReader(body))
+	if err != nil {
+		h.t.Fatal(err)
+	}
+	post.Header.Set(SessionHeader, h.owner)
+	resp, err := http.DefaultClient.Do(post)
 	if err != nil {
 		h.t.Fatal(err)
 	}
@@ -1336,6 +1343,25 @@ func TestCloseRefusesNewRequests(t *testing.T) {
 	}
 	if status, body := h.ask(true, user("hi")); status != http.StatusServiceUnavailable {
 		t.Errorf("status %d after Close: %s", status, body)
+	}
+}
+
+// A subagent's conversation goes with den's session, also when its parent
+// runs on another model, which the bridge never sees.
+func TestForgetSubagent(t *testing.T) {
+	h := setup(t, "text")
+	h.session, h.owner = "child", "s1"
+	h.say(user("hi"))
+	h.c.ForgetSession("s2")
+	if live, _ := h.counts(); live != 1 {
+		t.Fatalf("%d live after another session went, want 1", live)
+	}
+	h.c.ForgetSession("s1")
+	if live, closed := h.counts(); live != 0 || closed != 0 {
+		t.Errorf("%d live and %d closed, want none", live, closed)
+	}
+	if kept, _ := readConversations(h.c.cfg); len(kept) != 0 {
+		t.Errorf("kept %+v", kept)
 	}
 }
 
