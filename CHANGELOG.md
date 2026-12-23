@@ -8,6 +8,8 @@ release notes.
 
 ### Changed
 
+- When the memory outgrows its limit, the nightly tidy picks the lines to drop itself instead of asking you, and quotes them in its report, so you can ask for one back. It trims a section only once it is an eighth over its limit, such as past 450 words for User, and brings it back to 400.
+
 - With a Claude subscription, `opus` and `sonnet` are now Claude Opus 5.6 and Sonnet 5.6, and den suggests Sonnet 5.6 for an Anthropic API key.
 
 - The agent runs a long command, such as a large download, in den's background with `den run` and tells you what came of it when it ends, instead of keeping its turn busy while it waits. A den map run stopped by a restart of den now says so.

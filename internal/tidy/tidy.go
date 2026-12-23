@@ -66,15 +66,16 @@ func Reviewed(cfg config.Config, now time.Time) error {
 // unusedDays is how long a skill no job names waits before it is archived.
 const unusedDays = 30
 
-// Section is a section of the memory with its size in words and the limit
-// den's rules set for it in runner/system.md.
+// Section is a section of the memory with its size in words and its limit.
+// tidy trims one an eighth over the limit back to it, so a section just
+// trimmed has room for new rules.
 type Section struct {
 	Name  string
 	Words int
 	Limit int
 }
 
-// limits are the memory sections' limits in words, as den's rules set them.
+// limits are the sizes in words tidy brings the memory's sections back to.
 var limits = map[string]int{"Soul": 130, "User": 400, "Notes": 400}
 
 // Skill is one of the agent's own skills.
@@ -176,8 +177,8 @@ func git(cfg config.Config, args ...string) (string, error) {
 func Findings(s Space) []string {
 	var found []string
 	for _, sec := range s.Sections {
-		if sec.Words > sec.Limit {
-			found = append(found, fmt.Sprintf("The %s section of AGENTS.md has %d words, over its %d.", sec.Name, sec.Words, sec.Limit))
+		if sec.Words > sec.Limit+sec.Limit/8 {
+			found = append(found, fmt.Sprintf("The %s section of AGENTS.md has %d words: bring it to at most %d.", sec.Name, sec.Words, sec.Limit))
 		}
 	}
 	switch {
