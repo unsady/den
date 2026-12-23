@@ -8,6 +8,10 @@ release notes.
 
 ### Changed
 
+- The apps write a reply out evenly, word by word, at any length, without showing half-written markdown. In the desktop app, text you select and code you scroll in it stay as they are while it goes on.
+
+- The iPhone app scrolls a wide table sideways instead of cutting it, and shows a line of dashes as a rule.
+
 - Stopping a new chat before the agent did anything takes the message back in the apps: the chat goes, and its text and files return to the input. The trash button by the first message in the desktop app is gone.
 
 - The apps show how far a `den map` run is beside its title, however long the title, and the iPhone app draws a bar under it.
