@@ -22,7 +22,7 @@ func TestFindingsLeaveWhatIsCloseToTheRules(t *testing.T) {
 			{Use: skills.Use{Name: "old-but-named", Days: 90, Jobs: []string{"news-daily"}}, Words: 300},
 		},
 		Notes:    []seed.Note{{Path: "notes/trips.md", Description: strings.Repeat("word ", describeMax)}},
-		Sections: []Section{{Name: "User", Words: 400, Limit: 400}},
+		Sections: []Section{{Name: "User", Words: 450, Limit: 400}},
 		Jobs:     []jobs.Job{{Name: "news-daily", Prompt: "Use the news skill. Send nothing when there is no news."}},
 	}
 	if found := Findings(s); len(found) != 0 {
@@ -40,14 +40,14 @@ func TestFindings(t *testing.T) {
 			{Path: "notes/bare.md", Heading: "Bare"},
 			{Path: "notes/long.md", Description: strings.Repeat("word ", describeMax+1)},
 		},
-		Sections: []Section{{Name: "Soul", Words: 131, Limit: 130}},
+		Sections: []Section{{Name: "User", Words: 451, Limit: 400}},
 		Jobs:     []jobs.Job{{Name: "mail-check", Prompt: "Reply SILENT when there is no mail."}},
 		Changed:  []string{"a1b2c3d", "e4f5a6b"},
 		Added:    []string{"notes/garden.md"},
 	}
 	found := strings.Join(Findings(s), "\n")
 	for _, want := range []string{
-		"Soul section of AGENTS.md has 131 words, over its 130.",
+		"User section of AGENTS.md has 451 words: bring it to at most 400.",
 		"`git show a1b2c3d e4f5a6b -- AGENTS.md`",
 		"Skill trip-planning has 901 words: rewrite it to under 700.",
 		"Skill trip-planning names den's way to send nothing",
