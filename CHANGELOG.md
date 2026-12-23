@@ -60,6 +60,8 @@ release notes.
 
 - The iPhone app's feed stays still while a reply is written, even after the button down; it used to move on line by line. A long message you send shows its end, so the answer is in sight under it.
 
+- The desktop app's feed stays where you scroll while a long reply is written. At its bottom, it used to jump back to the reply's start.
+
 - The message about background runs leaves Telegram when den restarts. It used to stay there for good.
 
 ## v0.20.0
