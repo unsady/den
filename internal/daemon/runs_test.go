@@ -3,15 +3,20 @@ package daemon
 import (
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/unsady/den/internal/config"
 	"github.com/unsady/den/internal/events"
+	"github.com/unsady/den/internal/notify"
 	"github.com/unsady/den/internal/store"
 )
 
@@ -115,5 +120,49 @@ func TestSessionRuns(t *testing.T) {
 	}
 	if !slices.Equal(runs["s1"], want) {
 		t.Errorf("runs %+v, want %+v", runs["s1"], want)
+	}
+}
+
+// The message in Telegram goes when den stops with runs going on: the den
+// that starts next does not know it.
+func TestRunsMessageLeavesWithDen(t *testing.T) {
+	posted, deleted := make(chan struct{}, 8), make(chan string, 8)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		switch path.Base(r.URL.Path) {
+		case "sendMessage":
+			posted <- struct{}{}
+		case "deleteMessage":
+			deleted <- string(body)
+		}
+		w.Write([]byte(`{"ok":true,"result":{"message_id":7}}`))
+	}))
+	defer server.Close()
+	api := notify.API
+	notify.API = server.URL
+	defer func() { notify.API = api }()
+
+	d, stop := runDaemon(t)
+	for name, value := range map[string]string{"telegram_token": "tok", "telegram_chat_id": "1"} {
+		if err := os.WriteFile(filepath.Join(d.cfg.Secrets, name), []byte(value), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	d.runStarted("r1", &backgroundRun{kind: runKind, label: "Fetch the reviews"})
+	select {
+	case <-posted:
+	case <-time.After(5 * time.Second):
+		t.Fatal("no message for the run")
+	}
+	stop()
+	d.wg.Wait()
+	select {
+	case body := <-deleted:
+		if !strings.Contains(body, "7") {
+			t.Errorf("deleted %s", body)
+		}
+	default:
+		t.Error("the message stays in the chat")
 	}
 }

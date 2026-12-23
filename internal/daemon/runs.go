@@ -130,6 +130,9 @@ func (d *daemon) showRuns() {
 
 		select {
 		case <-d.ctx.Done():
+			// den stops the runs as it stops, and nothing would take the
+			// message away after.
+			d.showRunsIn(id, nil)
 			d.mu.Lock()
 			d.runsShown = false
 			d.mu.Unlock()
@@ -156,7 +159,8 @@ func (d *daemon) showRunsIn(id int64, runs map[string]*backgroundRun) int64 {
 	}
 	runs = d.telegramRuns(runs)
 
-	ctx, cancel := context.WithTimeout(d.ctx, time.Minute)
+	// A den that stops still takes the message away.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(d.ctx), 20*time.Second)
 	defer cancel()
 	switch {
 	case len(runs) == 0 && id != 0:
