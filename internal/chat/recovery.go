@@ -74,8 +74,9 @@ func (c *Chat) Continue(ctx context.Context, session string) error {
 }
 
 // wroteOn puts what the session of the user's entries held to retry before
-// them: the user wrote on instead, and fx kept nothing of the failed turn, so
-// the agent would never see its messages.
+// them: the user wrote on instead, and fx drops a turn the model refused, so
+// the agent would never see its messages. A turn den gave up on fx keeps, and
+// the agent then sees them twice, as after Retry.
 func (c *Chat) wroteOn(entries []entry) {
 	for _, e := range entries {
 		if e.report || e.session == "" {

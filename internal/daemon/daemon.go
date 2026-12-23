@@ -285,7 +285,7 @@ func serve(cfg config.Config) error {
 	d.wg.Go(func() { d.chat.Run(ctx) })
 	go push.New(cfg).Run(ctx, d.events)
 	go func() {
-		a := app.New(cfg, d.chat, d.ask, d.deleteSession, d.events)
+		a := app.New(cfg, d.chat, d.ask, d.deleteSession, func(id string) error { return d.stopRun(id, "by the user") }, d.events)
 		if err := a.Serve(ctx, fmt.Sprintf(":%d", app.Port)); err != nil {
 			log.Printf("app: %v", err)
 		}

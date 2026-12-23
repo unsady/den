@@ -67,6 +67,7 @@ func (s *Server) Handler() http.Handler {
 	handle("POST /new", s.newSession)
 	handle("POST /messages", s.sendMessage)
 	handle("POST /stop", s.stop)
+	handle("POST /runs/{id}/stop", s.runStop)
 	handle("POST /transcribe", s.transcribe)
 	handle("POST /dictations", s.startDictation)
 	handle("POST /dictations/{id}/audio", s.addDictation)
@@ -470,6 +471,15 @@ func (s *Server) stop(w http.ResponseWriter, r *http.Request) error {
 		return api.JSON(w, http.StatusOK, map[string]bool{"stopped": stopped, "untouched": untouched})
 	}
 	return api.JSON(w, http.StatusOK, map[string]bool{"stopped": s.chat.Stop(r.Context())})
+}
+
+// runStop stops a run in the background, whose session then hears that the user did.
+func (s *Server) runStop(w http.ResponseWriter, r *http.Request) error {
+	id := r.PathValue("id")
+	if err := s.stopRun(id); err != nil {
+		return err
+	}
+	return api.JSON(w, http.StatusOK, map[string]string{"id": id})
 }
 
 func (s *Server) retry(w http.ResponseWriter, r *http.Request) error {

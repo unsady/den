@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
@@ -100,32 +99,28 @@ func (d *daemon) serveRun(w http.ResponseWriter, r *http.Request) error {
 	}
 
 	log := home(cmd.Env) + "/.cache/den/runs/" + id + ".log"
-	var stopped atomic.Bool
-	run := &backgroundRun{kind: runKind, session: req.Session, label: label(req.Title), stop: func() {
-		stopped.Store(true)
-		cancel()
-	}}
+	run := &backgroundRun{kind: runKind, session: req.Session, label: label(req.Title), cancel: cancel}
 	d.runStarted(id, run)
 	d.wg.Go(func() {
 		defer cancel()
 		err := cmd.Wait()
 		d.runEnded(id)
-		d.runDone(id, run, log, err, ctx.Err(), stopped.Load())
+		d.runDone(id, run, log, err, ctx.Err())
 	})
 	return api.JSON(w, http.StatusAccepted, RunReply{ID: id, Log: log})
 }
 
 // runDone tells the run's session how its command ended, with the end of
 // its output.
-func (d *daemon) runDone(id string, run *backgroundRun, log string, err, ended error, stopped bool) {
+func (d *daemon) runDone(id string, run *backgroundRun, log string, err, ended error) {
 	took := time.Since(run.started).Round(time.Second)
 	var how string
 	var exit *exec.ExitError
 	switch {
 	case d.ctx.Err() != nil:
 		how = "was stopped when den restarted, after " + took.String()
-	case stopped:
-		how = "was stopped as asked, after " + took.String()
+	case run.stopped != "":
+		how = "was stopped " + run.stopped + ", after " + took.String()
 	case errors.Is(ended, context.DeadlineExceeded):
 		how = "was stopped after " + runLimit.String() + ", the most a den run may take"
 	case errors.As(err, &exit):
@@ -148,7 +143,7 @@ func (d *daemon) runDone(id string, run *backgroundRun, log string, err, ended e
 	d.report(run.session, agent, user)
 }
 
-// serveRunStop stops a den run.
+// serveRunStop stops a den run for the agent.
 func (d *daemon) serveRunStop(w http.ResponseWriter, r *http.Request) error {
 	var req struct {
 		ID string `json:"id"`
@@ -157,13 +152,9 @@ func (d *daemon) serveRunStop(w http.ResponseWriter, r *http.Request) error {
 		return err
 	}
 
-	d.mu.Lock()
-	run, ok := d.runs[req.ID]
-	d.mu.Unlock()
-	if !ok || run.kind != runKind {
-		return api.Errorf(http.StatusNotFound, "no den run %s goes on", req.ID)
+	if err := d.stopRun(req.ID, "as asked"); err != nil {
+		return err
 	}
-	run.stop()
 	return api.JSON(w, http.StatusOK, map[string]bool{"stopped": true})
 }
 

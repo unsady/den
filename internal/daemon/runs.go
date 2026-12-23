@@ -5,10 +5,12 @@ import (
 	"fmt"
 	"log"
 	"maps"
+	"net/http"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/unsady/den/internal/api"
 	"github.com/unsady/den/internal/events"
 	"github.com/unsady/den/internal/notify"
 )
@@ -25,6 +27,7 @@ var runsEvery = 10 * time.Second
 // backgroundRun is one den map or den run in den's background; a den map
 // run is as far as its last progress report says.
 type backgroundRun struct {
+	id string
 	// kind is the command, den map or den run.
 	kind string
 	// session is the session whose agent started the run.
@@ -34,14 +37,16 @@ type backgroundRun struct {
 	done    int
 	total   int
 	failed  int
-	// stop stops a den run.
-	stop func()
+	cancel  context.CancelFunc
+	// stopped says who stopped the run, such as "by the user", for its
+	// session to hear; "" for no one.
+	stopped string
 }
 
 // runStarted adds a run to the message, and starts showing the message
 // when it is the first.
 func (d *daemon) runStarted(id string, r *backgroundRun) {
-	r.started = time.Now()
+	r.id, r.started = id, time.Now()
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.runs[id] = r
@@ -75,6 +80,22 @@ func (d *daemon) runEnded(run string) {
 	d.runsChanged = true
 	d.mu.Unlock()
 	d.wakeRuns()
+}
+
+// stopRun stops the run id. who is what its session hears after "was
+// stopped", such as "by the user".
+func (d *daemon) stopRun(id, who string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	run, ok := d.runs[id]
+	if !ok {
+		return api.Errorf(http.StatusNotFound, "no run %s goes on", id)
+	}
+	if run.stopped == "" {
+		run.stopped = who
+	}
+	run.cancel()
+	return nil
 }
 
 // wakeRuns has showRuns show the runs now. Only progress waits for the
@@ -130,6 +151,9 @@ func (d *daemon) showRuns() {
 
 		select {
 		case <-d.ctx.Done():
+			// den stops the runs as it stops, and nothing would take the
+			// message away after.
+			d.showRunsIn(id, nil)
 			d.mu.Lock()
 			d.runsShown = false
 			d.mu.Unlock()
@@ -156,7 +180,8 @@ func (d *daemon) showRunsIn(id int64, runs map[string]*backgroundRun) int64 {
 	}
 	runs = d.telegramRuns(runs)
 
-	ctx, cancel := context.WithTimeout(d.ctx, time.Minute)
+	// A den that stops still takes the message away.
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(d.ctx), 20*time.Second)
 	defer cancel()
 	switch {
 	case len(runs) == 0 && id != 0:
@@ -183,7 +208,7 @@ func sessionRuns(runs map[string]*backgroundRun) map[string][]events.Progress {
 			continue
 		}
 		bySession[r.session] = append(bySession[r.session], events.Progress{
-			Kind: r.kind, Label: r.label, Started: r.started, Done: r.done, Failed: r.failed, Total: r.total,
+			ID: r.id, Kind: r.kind, Label: r.label, Started: r.started, Done: r.done, Failed: r.failed, Total: r.total,
 		})
 	}
 	return bySession
