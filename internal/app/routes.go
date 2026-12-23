@@ -277,9 +277,15 @@ func (s *Server) sessionFile(w http.ResponseWriter, r *http.Request) error {
 
 func (s *Server) deleteSession(w http.ResponseWriter, r *http.Request) error {
 	id := r.PathValue("id")
-	// The user confirmed the delete, so a turn that runs there stops
-	// first rather than keeping the session.
-	if s.chat.StopSession(r.Context(), id) {
+	// An app that takes the user's one message back after Stop deletes the
+	// session only if nothing was said there since.
+	if r.URL.Query().Has("untouched") {
+		if !s.chat.OneMessage(id) {
+			return api.Errorf(http.StatusConflict, "the session holds more than one message")
+		}
+	} else if s.chat.StopSession(r.Context(), id) {
+		// The user confirmed the delete, so a turn that runs there stops
+		// first rather than keeping the session.
 		settle, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 		err := s.chat.Settle(settle, id)
 		cancel()

@@ -55,6 +55,7 @@ type Chat interface {
 	Stop(ctx context.Context) bool
 	StopSession(ctx context.Context, session string) bool
 	Interrupt(ctx context.Context, session string) (stopped, untouched bool)
+	OneMessage(session string) bool
 	Settle(ctx context.Context, session string) error
 	Retry(ctx context.Context, session string) error
 	Holds(ctx context.Context, session string) bool
