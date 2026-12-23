@@ -33,7 +33,7 @@ func TestServeTLS(t *testing.T) {
 	addr := free.Addr().String()
 	free.Close()
 
-	s := New(cfg, nil, nil, nil, &events.Hub{Dir: t.TempDir()})
+	s := New(cfg, nil, nil, nil, nil, &events.Hub{Dir: t.TempDir()})
 	served := make(chan error, 1)
 	go func() { served <- s.Serve(t.Context(), addr) }()
 

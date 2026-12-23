@@ -34,8 +34,9 @@ type backgroundRun struct {
 	done    int
 	total   int
 	failed  int
-	// stop stops a den run.
-	stop func()
+	// stop stops a den run, for the session to hear who stopped it, such
+	// as "by the user".
+	stop func(who string)
 }
 
 // runStarted adds a run to the message, and starts showing the message
@@ -182,12 +183,18 @@ func (d *daemon) showRunsIn(id int64, runs map[string]*backgroundRun) int64 {
 // them, the oldest first.
 func sessionRuns(runs map[string]*backgroundRun) map[string][]events.Progress {
 	bySession := map[string][]events.Progress{}
+	ids := map[*backgroundRun]string{}
+	for id, r := range runs {
+		if r.kind == runKind {
+			ids[r] = id
+		}
+	}
 	for _, r := range sorted(runs) {
 		if r.session == "" {
 			continue
 		}
 		bySession[r.session] = append(bySession[r.session], events.Progress{
-			Kind: r.kind, Label: r.label, Started: r.started, Done: r.done, Failed: r.failed, Total: r.total,
+			ID: ids[r], Kind: r.kind, Label: r.label, Started: r.started, Done: r.done, Failed: r.failed, Total: r.total,
 		})
 	}
 	return bySession

@@ -144,6 +144,22 @@ func TestRunStop(t *testing.T) {
 	}
 }
 
+// A run the user stops in an app tells the session that they did.
+func TestRunStopByUser(t *testing.T) {
+	d, _ := runDaemon(t)
+	run := startRun(t, d, "s1", "sleep 30")
+
+	if err := d.stopRun(run.ID, "by the user"); err != nil {
+		t.Fatal(err)
+	}
+	if m := told(t, d, 1)[0]; !strings.Contains(m.Text, "was stopped by the user, after") {
+		t.Fatalf("message %q", m.Text)
+	}
+	if err := d.stopRun(run.ID, "by the user"); err == nil {
+		t.Error("a run that ended stops again")
+	}
+}
+
 // A run that den's restart stops tells the session, for its first turn
 // after den starts again.
 func TestRunStoppedByRestart(t *testing.T) {

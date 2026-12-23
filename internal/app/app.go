@@ -86,18 +86,23 @@ type Asker interface {
 // as api.Status gives one.
 type Drop func(ctx context.Context, id string) error
 
+// StopRun stops the den run id. Its error carries the HTTP status that
+// suits it, as api.Status gives one.
+type StopRun func(id string) error
+
 type Server struct {
-	cfg    config.Config
-	chat   Chat
-	ask    Asker
-	drop   Drop
-	events *events.Hub
+	cfg     config.Config
+	chat    Chat
+	ask     Asker
+	drop    Drop
+	stopRun StopRun
+	events  *events.Hub
 
 	mu sync.Mutex
 	// results are the latest job results and notices, for an app that was
 	// away when they came.
 	results []events.Event
-	// runs are the lines of the den map runs going on, by the session that
+	// runs are the lines of the runs going on, by the session that
 	// started them.
 	runs map[string][]events.Progress
 	// dictations are the ones the apps are streaming, by id.
@@ -107,8 +112,8 @@ type Server struct {
 // keptResults is how many results and notices the server keeps.
 const keptResults = 50
 
-func New(cfg config.Config, chat Chat, ask Asker, drop Drop, hub *events.Hub) *Server {
-	return &Server{cfg: cfg, chat: chat, ask: ask, drop: drop, events: hub, runs: map[string][]events.Progress{}, dictations: map[string]*dictation{}}
+func New(cfg config.Config, chat Chat, ask Asker, drop Drop, stopRun StopRun, hub *events.Hub) *Server {
+	return &Server{cfg: cfg, chat: chat, ask: ask, drop: drop, stopRun: stopRun, events: hub, runs: map[string][]events.Progress{}, dictations: map[string]*dictation{}}
 }
 
 // Serve listens on addr until ctx ends.

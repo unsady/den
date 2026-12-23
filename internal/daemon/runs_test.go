@@ -116,7 +116,7 @@ func TestSessionRuns(t *testing.T) {
 	})
 	want := []events.Progress{
 		{Kind: mapKind, Label: "Sort the job ads", Started: now, Done: 3, Total: 9},
-		{Kind: runKind, Label: "Fetch the reviews", Started: now.Add(time.Minute)},
+		{ID: "b", Kind: runKind, Label: "Fetch the reviews", Started: now.Add(time.Minute)},
 	}
 	if !slices.Equal(runs["s1"], want) {
 		t.Errorf("runs %+v, want %+v", runs["s1"], want)

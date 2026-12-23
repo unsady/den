@@ -171,7 +171,13 @@ func TestServer(t *testing.T) {
 		dropped = append(dropped, id)
 		return nil
 	}
-	s := New(cfg, c, a, drop, hub)
+	stopRun := func(id string) error {
+		if id != "r1" {
+			return api.Errorf(http.StatusNotFound, "no den run %s goes on", id)
+		}
+		return nil
+	}
+	s := New(cfg, c, a, drop, stopRun, hub)
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go s.keep(ctx)
@@ -303,6 +309,12 @@ func TestServer(t *testing.T) {
 		t.Errorf("devices = %s", data)
 	}
 
+	if status, _ := call("POST", "/runs/r1/stop", token, ""); status != http.StatusOK {
+		t.Fatalf("stop a run: %d", status)
+	}
+	if status, _ := call("POST", "/runs/r2/stop", token, ""); status != http.StatusNotFound {
+		t.Fatalf("stop a run that ended: %d", status)
+	}
 	if status, body := call("POST", "/stop", token, `{"session":"s9"}`); status != http.StatusOK || c.posted[len(c.posted)-1] != "stop:s9" {
 		t.Fatalf("stop one session: %d %s %v", status, body, c.posted)
 	}
