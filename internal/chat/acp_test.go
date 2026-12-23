@@ -130,6 +130,13 @@ func fakeACP(args []string) {
 				os.WriteFile(marker, nil, 0o644)
 				reply, stop = "the provider is down", acp.Refusal
 			}
+		case strings.HasPrefix(first, "filtered"):
+			mu.Lock()
+			resume, running = session, false
+			save(session)
+			mu.Unlock()
+			send(map[string]any{"jsonrpc": "2.0", "id": id, "error": map[string]any{"code": -32603, "message": "ContentFiltered"}})
+			return
 		case strings.HasPrefix(first, "broken"):
 			tool("Reading", "path", "a.txt")
 			reply, stop = "the provider is down", acp.Refusal

@@ -73,14 +73,15 @@ func (c *Chat) Continue(ctx context.Context, session string) error {
 	return c.enqueue(e...)
 }
 
-// wroteOn forgets what the session of the user's entries held to retry:
-// the user wrote on instead.
+// wroteOn puts what the session of the user's entries held to retry before
+// them: the user wrote on instead, and fx kept nothing of the failed turn, so
+// the agent would never see its messages.
 func (c *Chat) wroteOn(entries []entry) {
 	for _, e := range entries {
 		if e.report || e.session == "" {
 			continue
 		}
-		if err := c.store.DropHeld(context.Background(), e.session); err != nil {
+		if _, err := c.store.Release(context.Background(), e.session); err != nil {
 			log.Printf("chat: held %s: %v", e.session, err)
 		}
 		return
