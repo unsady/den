@@ -4,8 +4,12 @@ package acp
 
 import (
 	"context"
+	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -158,5 +162,63 @@ func TestRealFXChosenID(t *testing.T) {
 	defer c.Close()
 	if err := c.Resume(ctx, id, dir); err != nil {
 		t.Fatalf("resume after the first prompt: %v", err)
+	}
+}
+
+// TestRealFXRefusal has a model refuse a turn's first request: den must read
+// how fx ends that turn as a failure, not as a reply. It needs no login.
+func TestRealFXRefusal(t *testing.T) {
+	bin := os.Getenv("FX")
+	if bin == "" {
+		bin = "fx"
+	}
+	path, err := exec.LookPath(bin)
+	if err != nil {
+		t.Skipf("no fx: %v", err)
+	}
+
+	model := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			w.Write([]byte(`{"object":"list","data":[{"id":"echo","object":"model"}]}`))
+			return
+		}
+		http.Error(w, "the model is out", http.StatusConflict)
+	}))
+	defer model.Close()
+
+	home := t.TempDir()
+	settings, _ := json.Marshal(map[string]any{
+		"provider": "fake",
+		"providers": map[string]any{"fake": map[string]any{
+			"protocol": "openai-chat-completions", "base_url": model.URL + "/v1", "auth": map[string]string{"type": "none"},
+		}},
+		"models": map[string]string{"fake": "echo"},
+	})
+	os.MkdirAll(filepath.Join(home, ".fx"), 0o755)
+	if err := os.WriteFile(filepath.Join(home, ".fx", "settings.json"), settings, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+	defer cancel()
+	cmd := exec.Command(path, "acp", "--full-access")
+	cmd.Dir = home
+	cmd.Env = append(os.Environ(), "HOME="+home)
+	c, err := Start(ctx, cmd)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	id, err := c.NewSession(ctx, home, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	res, err := c.Prompt(ctx, id, Prompt{Text: "Hi"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if res.StopReason != Refusal || !strings.Contains(res.Text, "the model is out") {
+		t.Errorf("stop=%q text=%q", res.StopReason, res.Text)
 	}
 }

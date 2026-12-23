@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/unsady/den/internal/acp"
 	"github.com/unsady/den/internal/runner"
 	"github.com/unsady/den/internal/store"
 )
@@ -127,11 +128,11 @@ func fakeACP(args []string) {
 			marker := "refused-" + first
 			if _, err := os.Stat(marker); err != nil {
 				os.WriteFile(marker, nil, 0o644)
-				reply, stop = "the provider is down", "refused"
+				reply, stop = "the provider is down", acp.Refusal
 			}
 		case strings.HasPrefix(first, "broken"):
 			tool("Reading", "path", "a.txt")
-			reply, stop = "the provider is down", "refused"
+			reply, stop = "the provider is down", acp.Refusal
 		case strings.HasPrefix(first, "essay"):
 			// A long reply, written in two parts with a pause between.
 			update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": strings.Repeat("a", 250)}})
@@ -200,7 +201,7 @@ func fakeACP(args []string) {
 		update(map[string]any{"sessionUpdate": "agent_message_chunk", "content": map[string]any{"type": "text", "text": reply}})
 		result := map[string]any{"stopReason": stop}
 		// A request the provider refused used no tokens.
-		if stop != "refused" {
+		if stop != acp.Refusal {
 			result["usage"] = map[string]any{"inputTokens": 100, "outputTokens": 7}
 		}
 		answer(id, result)
