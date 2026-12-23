@@ -22,9 +22,10 @@ var ErrNothingHeld = errors.New("nothing to retry in this session")
 
 // recovery decides what the user can do about session's failed turn, which
 // ran messages. A turn whose agent took no step did nothing, so den holds
-// its messages to send again; after a step, the agent goes on instead.
-func (c *Chat) recovery(session string, messages []store.Message, stepped bool) string {
-	if stepped {
+// its messages to send again; after a step, or when the session keeps the
+// turn, the agent goes on instead.
+func (c *Chat) recovery(session string, messages []store.Message, goesOn bool) string {
+	if goesOn {
 		// What an earlier turn held is stale once the agent went on.
 		if err := c.store.DropHeld(context.Background(), session); err != nil {
 			log.Printf("chat: held %s: %v", session, err)

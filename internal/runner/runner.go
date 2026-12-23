@@ -152,6 +152,9 @@ type Reply struct {
 	SessionID string
 	Output    string
 	Error     string
+	// Kept says that the session holds the turn that failed, with its
+	// messages and what the agent wrote.
+	Kept bool
 	// Code is the name fx gave its error, such as ContentFiltered.
 	Code   string
 	Stderr string

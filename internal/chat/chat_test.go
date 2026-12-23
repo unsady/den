@@ -2041,6 +2041,15 @@ func TestTurnRecovery(t *testing.T) {
 		t.Fatalf("continued reply %+v", e)
 	}
 
+	// So does one that failed as the agent wrote, which its session keeps.
+	session, err = c.Start(ctx, "cut", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := reply(); !e.Failed || e.Retry != events.RetryContinue {
+		t.Fatalf("reply %+v", e)
+	}
+
 	// Stopping one session leaves the other's turn running.
 	slow, err := c.Start(ctx, "slow one", nil)
 	if err != nil {

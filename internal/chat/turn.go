@@ -564,7 +564,7 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 	// What fxErrors name comes of the message itself: sent again, it would
 	// fail again.
 	if _, own := fxErrors[reply.Code]; reply.Error != "" && !own {
-		retry = c.recovery(session, t.messages, stepped.Load())
+		retry = c.recovery(session, t.messages, stepped.Load() || reply.Kept)
 	}
 	// The app shows each session apart, so its reply needs no label.
 	c.Events.Publish(events.Event{Type: events.Reply, Session: session, Text: text, Failed: reply.Error != "", Retry: retry, Files: c.keep(session, files), Memory: note})

@@ -2,6 +2,7 @@ package claude
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -201,17 +202,16 @@ type session struct {
 }
 
 // request is the part of fx's Chat Completions request the bridge reads.
-// fx's agent requests name their session, and a subagent's its parent's,
-// and leave out the first From messages, which the bridge already took.
+// fx's agent requests name their session, a subagent its own, and leave out
+// the first From messages, which the bridge already took.
 type request struct {
-	Model         string    `json:"model"`
-	Effort        string    `json:"reasoning_effort"`
-	Stream        bool      `json:"stream"`
-	Messages      []message `json:"messages"`
-	Tools         []tool    `json:"tools"`
-	Session       string    `json:"session"`
-	ParentSession string    `json:"parent_session"`
-	From          int       `json:"from"`
+	Model    string    `json:"model"`
+	Effort   string    `json:"reasoning_effort"`
+	Stream   bool      `json:"stream"`
+	Messages []message `json:"messages"`
+	Tools    []tool    `json:"tools"`
+	Session  string    `json:"session"`
+	From     int       `json:"from"`
 }
 
 type message struct {
@@ -416,7 +416,7 @@ func (c *Claude) Chat(w http.ResponseWriter, r *http.Request, body []byte) {
 		http.Error(w, "the request has no messages", http.StatusBadRequest)
 		return
 	}
-	conv, owner := req.Session, c.ownerOf(req.Session, req.ParentSession)
+	conv, owner := req.Session, cmp.Or(r.Header.Get(SessionHeader), req.Session)
 	prompt := strings.Join(system, "\n\n")
 	fps := make([]string, len(msgs))
 	for i, m := range msgs {
@@ -832,27 +832,6 @@ func (c *Claude) retire(s *session, why string) {
 		c.bridge.closed = append(c.bridge.closed, cs)
 		c.keep(cs)
 	}
-}
-
-// ownerOf is the den session a conversation belongs to: a subagent's is its
-// parent's. The caller does not hold c.bridge.mu.
-func (c *Claude) ownerOf(conv, parent string) string {
-	if parent == "" {
-		return conv
-	}
-	c.bridge.mu.Lock()
-	defer c.bridge.mu.Unlock()
-	for _, s := range c.bridge.sessions {
-		if s.conv == parent && s.owner != "" {
-			return s.owner
-		}
-	}
-	for _, cs := range c.bridge.closed {
-		if cs.conv == parent && cs.owner != "" {
-			return cs.owner
-		}
-	}
-	return parent
 }
 
 // known is the fingerprints of the first from messages of conv, which fx

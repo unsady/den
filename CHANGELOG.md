@@ -56,6 +56,8 @@ release notes.
 
 - A model that refuses a request, such as over a limit or an expired key, counts as a failure again. Since the update of 9 December den took its error for the agent's reply: the chat offered no Retry, and a failed job or nightly review counted as done.
 
+- A model that fails after the agent did something counts as a failure too: the chat offers Continue, and a job or nightly review counts as failed. Its error used to pass for the agent's reply.
+
 - When a turn fails before the agent does anything and you write on instead of pressing Retry, the agent gets the failed message too, with the new one. It used to be lost.
 
 - The iPhone app's feed stays still while a reply is written, even after the button down; it used to move on line by line. A long message you send shows its end, so the answer is in sight under it.
@@ -63,6 +65,8 @@ release notes.
 - The desktop app's feed stays where you scroll while a long reply is written. At its bottom, it used to jump back to the reply's start.
 
 - The message about background runs leaves Telegram when den restarts. It used to stay there for good.
+
+- Deleting a chat on another model removes what its Claude subagents kept of it too.
 
 ## v0.20.0
 
