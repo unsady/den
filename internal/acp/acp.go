@@ -121,9 +121,13 @@ type Image struct {
 	Data     []byte
 }
 
+// Refusal is the stop reason of a turn that failed before it did anything:
+// its text says why, and fx leaves the turn out of the session.
+const Refusal = "refusal"
+
 // Result is how a prompt ended.
 type Result struct {
-	// StopReason is such as "end_turn", "cancelled", or "refused".
+	// StopReason is such as "end_turn", "cancelled", or Refusal.
 	StopReason string
 	// Text is the agent_message_chunk text of the turn, joined.
 	Text         string

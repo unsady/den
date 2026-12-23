@@ -48,6 +48,14 @@ release notes.
 
 - The agent runs on fx 0.0.21: it sees the errors and summaries at the end of long results, follows changes to `AGENTS.md` without a restart, and after a crash a chat keeps the messages you sent.
 
+### Fixed
+
+- A model that refuses a request, such as over a limit or an expired key, counts as a failure again. Since the update of 9 December den took its error for the agent's reply: the chat offered no Retry, and a failed job or nightly review counted as done.
+
+- When a turn fails before the agent does anything and you write on instead of pressing Retry, the agent gets the failed message too, with the new one. It used to be lost.
+
+- The iPhone app's feed stays still while a reply is written, even after the button down; it used to move on line by line. A long message you send shows its end, so the answer is in sight under it.
+
 ## v0.20.0
 
 ### Changed

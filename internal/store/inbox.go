@@ -176,7 +176,7 @@ func (s *Store) Release(ctx context.Context, session string) (bool, error) {
 	return n > 0, tx.Commit()
 }
 
-// DropHeld forgets session's held messages, as when the user writes on.
+// DropHeld forgets session's held messages, as when the agent went on.
 func (s *Store) DropHeld(ctx context.Context, session string) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM held WHERE session_id = ?`, session)
 	return err

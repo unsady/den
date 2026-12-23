@@ -1993,7 +1993,7 @@ func TestTurnRecovery(t *testing.T) {
 		t.Fatalf("second retry: %v", err)
 	}
 
-	// Writing on forgets what was held.
+	// Writing on sends what was held along, before it.
 	session, err = c.Start(ctx, "flaky two", nil)
 	if err != nil {
 		t.Fatal(err)
@@ -2004,11 +2004,26 @@ func TestTurnRecovery(t *testing.T) {
 	if err := c.Post(ctx, "never mind", session, nil); err != nil {
 		t.Fatal(err)
 	}
-	if e := reply(); !strings.Contains(e.Text, "msg=never mind") {
+	if e := reply(); e.Failed || !strings.Contains(e.Text, "msg=flaky two lines=2") {
 		t.Fatalf("reply %+v", e)
 	}
 	if err := c.Retry(ctx, session); !errors.Is(err, ErrNothingHeld) {
 		t.Fatalf("retry after writing on: %v", err)
+	}
+
+	// A message the model will not take stops only its own turn.
+	session, err = c.Start(ctx, "filtered", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if e := reply(); !e.Failed || e.Retry != "" || e.Text != fxErrors["ContentFiltered"] {
+		t.Fatalf("reply %+v", e)
+	}
+	if err := c.Post(ctx, "something else", session, nil); err != nil {
+		t.Fatal(err)
+	}
+	if e := reply(); e.Failed || !strings.Contains(e.Text, "msg=something else lines=1") {
+		t.Fatalf("reply %+v", e)
 	}
 
 	// A turn that failed after a step goes on instead.

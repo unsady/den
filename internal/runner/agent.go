@@ -214,8 +214,8 @@ func (a *Agent) Ask(ctx context.Context, req Request) (reply Reply) {
 		if e := (*acp.Error)(nil); errors.As(err, &e) {
 			reply.Code = e.Message
 		}
-	case res.StopReason == "refused":
-		// fx puts why the model's provider refused in the reply's text.
+	case res.StopReason == acp.Refusal:
+		// fx puts why the model's request failed in the reply's text.
 		reply.Error = reply.Output
 		reply.Output = ""
 	}
@@ -388,7 +388,7 @@ func (a *Agent) open(ctx context.Context, req Request) (conn *acp.Conn, session 
 			return
 		}
 		reply := Reply{SessionID: session, Output: strings.TrimSpace(res.Text), InputTokens: int64(res.InputTokens), OutputTokens: int64(res.OutputTokens)}
-		if res.StopReason == "refused" {
+		if res.StopReason == acp.Refusal {
 			reply.Error, reply.Output = reply.Output, ""
 		}
 		a.OnTurn(key, reply)
