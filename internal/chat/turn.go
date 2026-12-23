@@ -349,9 +349,14 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 	session := t.session
 	started := time.Now()
 	c.step(session, "")
+	began := &atomic.Bool{}
+	c.mu.Lock()
+	c.began[session] = began
+	c.mu.Unlock()
 	defer func() {
 		c.mu.Lock()
 		delete(c.steps, session)
+		delete(c.began, session)
 		c.mu.Unlock()
 	}()
 	// A chat session gets its title from the user's first message, while
@@ -377,6 +382,9 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 	// The app shows the reply as the agent writes it; the Reply that ends
 	// the turn has the text in full.
 	drafts := &drafter{start: draftStart, publish: func(text string) {
+		if text != "" {
+			began.Store(true)
+		}
 		c.Events.Publish(events.Event{Type: events.Draft, Session: session, Text: text})
 	}}
 	// Telegram's chat sees the chat's own turn as a draft too, more slowly,
@@ -407,6 +415,7 @@ func (c *Chat) run(ctx, turn context.Context, t chatTurn) {
 		Timeout:  c.cfg.TurnTimeout,
 		Progress: func(s runner.Step) {
 			stepped.Store(true)
+			began.Store(true)
 			if text, ok := label(s); ok {
 				c.step(session, text)
 			}

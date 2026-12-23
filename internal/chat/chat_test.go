@@ -2065,6 +2065,57 @@ func TestTurnRecovery(t *testing.T) {
 	}
 }
 
+// A stop before the agent did anything says so, unless the session holds
+// more than the message.
+func TestInterruptUntouched(t *testing.T) {
+	_, _, c := startChatWith(t, nil)
+	ctx := context.Background()
+	runs := func(session string) {
+		t.Helper()
+		for range 250 {
+			c.mu.Lock()
+			on := c.began[session] != nil
+			c.mu.Unlock()
+			if on {
+				return
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+		t.Fatal("the turn did not start")
+	}
+
+	session, err := c.Start(ctx, "slow one", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs(session)
+	if stopped, untouched := c.Interrupt(ctx, session); !stopped || !untouched {
+		t.Fatalf("first message: stopped %v, untouched %v", stopped, untouched)
+	}
+
+	// The same session with a second message has more to lose.
+	if err := c.Post(ctx, "slow again", session, nil); err != nil {
+		t.Fatal(err)
+	}
+	runs(session)
+	if stopped, untouched := c.Interrupt(ctx, session); !stopped || untouched {
+		t.Fatalf("second message: stopped %v, untouched %v", stopped, untouched)
+	}
+
+	// So has one whose agent took a step.
+	session, err = c.Start(ctx, "slow step", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs(session)
+	c.mu.Lock()
+	c.began[session].Store(true)
+	c.mu.Unlock()
+	if stopped, untouched := c.Interrupt(ctx, session); !stopped || untouched {
+		t.Fatalf("after a step: stopped %v, untouched %v", stopped, untouched)
+	}
+}
+
 func TestTurnRecoveryInTelegram(t *testing.T) {
 	_, telegram := startChat(t, nil)
 

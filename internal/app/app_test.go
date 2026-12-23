@@ -61,6 +61,10 @@ func (f *fakeChat) StopSession(_ context.Context, session string) bool {
 	return false
 }
 
+func (f *fakeChat) Interrupt(ctx context.Context, session string) (bool, bool) {
+	return f.StopSession(ctx, session), false
+}
+
 func (f *fakeChat) Settle(context.Context, string) error { return nil }
 
 func (f *fakeChat) Retry(_ context.Context, session string) error {

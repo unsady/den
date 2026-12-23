@@ -8,6 +8,10 @@ release notes.
 
 ### Changed
 
+- Stopping a new chat before the agent did anything takes the message back in the apps: the chat goes, and its text and files return to the input. The trash button by the first message in the desktop app is gone.
+
+- The apps show how far a `den map` run is beside its title, however long the title, and the iPhone app draws a bar under it.
+
 - When the memory outgrows its limit, the nightly tidy picks the lines to drop itself instead of asking you, and quotes them in its report, so you can ask for one back. It trims a section only once it is an eighth over its limit, such as past 450 words for User, and brings it back to 400.
 
 - With a Claude subscription, `opus` and `sonnet` are now Claude Opus 5.6 and Sonnet 5.6, and den suggests Sonnet 5.6 for an Anthropic API key.

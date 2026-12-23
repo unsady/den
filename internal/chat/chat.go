@@ -21,6 +21,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/unsady/den/internal/approve"
@@ -167,6 +168,9 @@ type Chat struct {
 	// steps holds the latest step of each session's running turn, empty
 	// until its first, so a client that reconnects reads what runs.
 	steps map[string]string
+	// began says of each session's running turn whether it took a step or
+	// showed the start of its reply.
+	began map[string]*atomic.Bool
 	// busy counts the turns that run in each session, the chat's, a job's
 	// or a /bg task's, and compacting, whose messages wait until they end.
 	busy map[string]int
@@ -332,6 +336,7 @@ func New(cfg config.Config, den Daemon, usage *usage.Store, st *store.Store) *Ch
 		titled:     map[string]bool{},
 		remembered: map[string][]remembered{},
 		steps:      map[string]string{},
+		began:      map[string]*atomic.Bool{},
 		Events:     &events.Hub{Dir: filepath.Join(cfg.State, "journal")},
 	}
 	c.agent.OnDropped = c.undelivered

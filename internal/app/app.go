@@ -54,6 +54,7 @@ type Chat interface {
 	Capture(ctx context.Context, text string, files []chat.File) (string, error)
 	Stop(ctx context.Context) bool
 	StopSession(ctx context.Context, session string) bool
+	Interrupt(ctx context.Context, session string) (stopped, untouched bool)
 	Settle(ctx context.Context, session string) error
 	Retry(ctx context.Context, session string) error
 	Holds(ctx context.Context, session string) bool
