@@ -1375,9 +1375,8 @@ func TestCompactIdleProcess(t *testing.T) {
 	h := setup(t, "text")
 
 	h.say(user("hi"))
-	scheduled, err := h.c.Compact("conv")
-	if err != nil || scheduled {
-		t.Fatalf("scheduled %v, %v", scheduled, err)
+	if err := h.c.Compact(t.Context(), "conv"); err != nil {
+		t.Fatal(err)
 	}
 	h.waitLog(`"content":"/compact"`)
 
@@ -1388,67 +1387,64 @@ func TestCompactIdleProcess(t *testing.T) {
 	}
 }
 
-// A conversation without a live process compacts before its next turn,
-// after a restart too.
-func TestCompactClosedBeforeNextTurn(t *testing.T) {
+// closeIdle waits for the harness's one process to close as idle.
+func (h *harness) closeIdle() {
+	h.t.Helper()
+	for range 100 {
+		if s, c := h.counts(); s == 0 && c == 1 {
+			return
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	h.t.Fatal("the process did not close")
+}
+
+// A conversation without a live process compacts at once in one of its own,
+// and goes on from there.
+func TestCompactClosed(t *testing.T) {
 	h := setup(t, "text")
 	h.c.bridge.idle = 50 * time.Millisecond
 
 	h.say(user("hi"))
-	for range 100 {
-		if s, c := h.counts(); s == 0 && c == 1 {
-			break
-		}
-		time.Sleep(20 * time.Millisecond)
+	h.closeIdle()
+	if err := h.c.Compact(t.Context(), "conv"); err != nil {
+		t.Fatal(err)
 	}
-	scheduled, err := h.c.Compact("conv")
-	if err != nil || !scheduled {
-		t.Fatalf("scheduled %v, %v", scheduled, err)
+	if log := h.waitLog(`"content":"/compact"`); strings.Count(log, "\nresume ") != 1 {
+		t.Errorf("want the conversation resumed to compact:\n%s", log)
 	}
-	if kept, _ := readConversations(h.c.cfg); len(kept) != 1 || !kept[0].Compact {
-		t.Errorf("kept %+v, want the compaction due", kept)
+	if s, c := h.counts(); s != 0 || c != 1 {
+		t.Errorf("%d live and %d closed, want the process closed", s, c)
 	}
 
 	h.say(user("hi"), assistant("Hello"), user("again"))
-	log := h.waitLog(`"content":"again"`)
-	if i, j := strings.Index(log, "/compact"), strings.Index(log, `"content":"again"`); i < 0 || i > j {
-		t.Errorf("want the compaction before the turn:\n%s", log)
-	}
-	if kept, _ := readConversations(h.c.cfg); len(kept) != 1 || kept[0].Compact {
-		t.Errorf("kept %+v, want the compaction done", kept)
+	if log := h.waitLog(`"content":"again"`); strings.Count(log, "/compact") != 1 {
+		t.Errorf("want one compaction:\n%s", log)
 	}
 }
 
-// A compaction that fails fails the turn and leaves claude where it was.
-func TestCompactFailureFailsTheTurn(t *testing.T) {
-	h := setup(t, "compact-fails")
-
-	h.ask(true, user("hi"))
-	h.c.bridge.mu.Lock()
-	for _, s := range h.c.bridge.sessions {
-		s.mu.Lock()
-		s.compact = true
-		s.mu.Unlock()
-	}
-	h.c.bridge.mu.Unlock()
-
-	if status, body := h.ask(true, user("hi"), assistant("Hello"), user("again")); status != http.StatusBadGateway || !strings.Contains(body, "could not compact") {
-		t.Fatalf("status %d: %s", status, body)
-	}
-	h.c.bridge.mu.Lock()
-	for _, s := range h.c.bridge.sessions {
-		s.mu.Lock()
-		if len(s.seen) != 1 || s.echo == "" || s.compact || s.busy {
-			t.Errorf("seen %d, compact %v, busy %v: want what claude had, not due, idle", len(s.seen), s.compact, s.busy)
+// A compaction that fails says why and leaves the conversation to go on.
+func TestCompactFailure(t *testing.T) {
+	for _, closed := range []bool{false, true} {
+		h := setup(t, "compact-fails")
+		if closed {
+			h.c.bridge.idle = 50 * time.Millisecond
 		}
-		s.mu.Unlock()
+
+		h.say(user("hi"))
+		if closed {
+			h.closeIdle()
+		}
+		if err := h.c.Compact(t.Context(), "conv"); err == nil {
+			t.Fatalf("closed %v: want the failure", closed)
+		}
+		h.say(user("hi"), assistant("Hello"), user("again"))
 	}
-	h.c.bridge.mu.Unlock()
 }
 
 func TestCompactUnknownSession(t *testing.T) {
 	c := withState(t)
-	if _, err := c.Compact("none"); !errors.Is(err, ErrNoConversation) {
+	if err := c.Compact(t.Context(), "none"); !errors.Is(err, ErrNoConversation) {
 		t.Errorf("err = %v", err)
 	}
 }

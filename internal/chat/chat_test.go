@@ -534,10 +534,8 @@ type fakeDaemon struct {
 	actions []approve.Action
 	// jobSessions are the sessions of job runs.
 	jobSessions map[string]bool
-	// compacted are the sessions Claude was asked to compact, and
-	// scheduled what it answers.
+	// compacted are the sessions Claude was asked to compact.
 	compacted []string
-	scheduled bool
 }
 
 func (f *fakeDaemon) JobSessions() map[string]bool {
@@ -578,11 +576,11 @@ func (f *fakeDaemon) Forget(id string) (approve.Rule, bool) {
 
 func (f *fakeDaemon) Actions(since time.Time) []approve.Action { return f.actions }
 
-func (f *fakeDaemon) CompactClaude(session string) (bool, error) {
+func (f *fakeDaemon) CompactClaude(_ context.Context, session string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.compacted = append(f.compacted, session)
-	return f.scheduled, nil
+	return nil
 }
 
 func (f *fakeDaemon) ListJobs() []jobs.Job {
@@ -822,16 +820,9 @@ func TestCompactOnClaude(t *testing.T) {
 		t.Errorf("fx compacted %q", data)
 	}
 
-	// Claude compacts a conversation without a live process before its
-	// next turn.
-	den.mu.Lock()
-	den.scheduled = true
-	den.mu.Unlock()
-	telegram.message(42, "/compact")
-	telegram.expect(t, "Claude will compact the session before your next message.")
 	den.mu.Lock()
 	defer den.mu.Unlock()
-	if len(den.compacted) != 2 || den.compacted[0] != "s1" {
+	if len(den.compacted) != 1 || den.compacted[0] != "s1" {
 		t.Errorf("Claude compacted %v", den.compacted)
 	}
 }

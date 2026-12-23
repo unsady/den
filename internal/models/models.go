@@ -102,8 +102,8 @@ func (m *Models) Restore() {
 }
 
 // CompactClaude has Claude compact the conversation of den session id.
-func (m *Models) CompactClaude(id string) (bool, error) {
-	return m.claude.Compact(id)
+func (m *Models) CompactClaude(ctx context.Context, id string) error {
+	return m.claude.Compact(ctx, id)
 }
 
 // ForgetSession drops what the Claude bridge holds of den's session id.

@@ -44,7 +44,6 @@ type saved struct {
 	Echo        string   `json:"echo"`
 	Interrupted bool     `json:"interrupted,omitempty"`
 	Stopped     []string `json:"stopped,omitempty"`
-	Compact     bool     `json:"compact,omitempty"`
 }
 
 // valid says whether the file's claude name stays in claude's projects.
@@ -62,14 +61,14 @@ func (c *Claude) save(s *session) {
 		s.mu.Unlock()
 		return
 	}
-	kept := saved{Conv: s.conv, Owner: s.owner, Model: s.model, ClaudeID: s.claudeID, Seen: s.seen, Echo: s.echo, Compact: s.compact}
+	kept := saved{Conv: s.conv, Owner: s.owner, Model: s.model, ClaudeID: s.claudeID, Seen: s.seen, Echo: s.echo}
 	s.mu.Unlock()
 	c.write(kept)
 }
 
 // keep writes what the bridge knows of a closed conversation.
 func (c *Claude) keep(cs *closedSession) {
-	c.write(saved{Conv: cs.conv, Owner: cs.owner, Model: cs.model, ClaudeID: cs.claudeID, Seen: cs.seen, Echo: cs.echo, Interrupted: cs.interrupted, Stopped: cs.stopped, Compact: cs.compact})
+	c.write(saved{Conv: cs.conv, Owner: cs.owner, Model: cs.model, ClaudeID: cs.claudeID, Seen: cs.seen, Echo: cs.echo, Interrupted: cs.interrupted, Stopped: cs.stopped})
 }
 
 func (c *Claude) write(kept saved) {
@@ -152,7 +151,7 @@ func (c *Claude) Restore() {
 			log.Printf("claude: the transcript of conversation %s is gone", s.Conv)
 			continue
 		}
-		c.bridge.closed = append(c.bridge.closed, &closedSession{conv: s.Conv, owner: s.Owner, model: s.Model, claudeID: s.ClaudeID, seen: s.Seen, echo: s.Echo, interrupted: s.Interrupted, stopped: s.Stopped, compact: s.Compact, why: "den restarted", exited: ended})
+		c.bridge.closed = append(c.bridge.closed, &closedSession{conv: s.Conv, owner: s.Owner, model: s.Model, claudeID: s.ClaudeID, seen: s.Seen, echo: s.Echo, interrupted: s.Interrupted, stopped: s.Stopped, why: "den restarted", exited: ended})
 	}
 	for _, s := range legacy {
 		if c.hasTranscript(s.ClaudeID) {
