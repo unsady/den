@@ -6,6 +6,8 @@ release notes.
 
 ## Unreleased
 
+## v0.21.0
+
 ### Changed
 
 - The apps write a reply out evenly, word by word, at any length, without showing half-written markdown. In the desktop app, text you select and code you scroll in it stay as they are while it goes on.
